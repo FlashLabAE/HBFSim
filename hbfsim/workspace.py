@@ -140,7 +140,7 @@ def doctor() -> list[Check]:
     checks.append(Check(
         "C++20 compiler", compiler is not None,
         compiler_line or "not found (set CXX or install g++/clang++)",
-        hint="Install a C++20 compiler (tested: GCC 13, Clang 18, Apple Clang 15).",
+        hint="Install a C++20 compiler (tested: GCC 13, Clang 18, Apple Clang 21).",
     ))
 
     ninja = shutil.which("ninja")

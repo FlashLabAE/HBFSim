@@ -36,7 +36,7 @@ source revision, configuration, executable and workload that produced it.
 ## Quick start
 
 You need CMake 3.20+, a C++20 compiler (tested with GCC 13, Clang 18 and
-Apple Clang 15) and Python 3.10+. No Python packages are required.
+Apple Clang 21) and Python 3.10+. No Python packages are required.
 
 ```bash
 git clone https://github.com/FlashLabAE/HBFSim.git

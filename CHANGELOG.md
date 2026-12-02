@@ -1,7 +1,7 @@
 # Changelog
 
 > Status: Current
-> Last reviewed: 2026-11-10
+> Last reviewed: 2026-12-02
 
 Notable changes to HBFSim. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
@@ -59,6 +59,9 @@ then, the default branch is the only supported version.
   the sources per key. Thresholds, the 45 C coolant-side boundary, the 2 W
   static power and the derived light budget are unchanged in form; the
   budget behind a 45 C boundary is now 18 W per stack (5.5 W at 70 C).
+- The macOS CI jobs run on the `macos-26` runner (Apple Clang 21) because
+  GitHub retired the `macos-14` image, which had cancelled every macOS job at
+  startup since 2026-11-09.
 
 ### Fixed
 
