@@ -1,9 +1,12 @@
 # HBFSim
 
 > Status: Current
-> Last reviewed: 2026-10-17
+> Last reviewed: 2026-12-02
 
 **A simulator and playground for High-Bandwidth Flash (HBF) memory systems in AI.**
+
+**News:** the HBFSim paper received the **Best Paper Award** at ACM SIGAPP
+RACS 2026. See [Citing HBFSim](#citing-hbfsim) for the reference.
 
 [![CI](https://github.com/FlashLabAE/HBFSim/actions/workflows/ci.yml/badge.svg)](https://github.com/FlashLabAE/HBFSim/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
