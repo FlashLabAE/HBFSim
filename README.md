@@ -8,7 +8,6 @@
 **News:** the HBFSim paper received the **Best Paper Award** at ACM SIGAPP
 RACS 2026. See [Citing HBFSim](#citing-hbfsim) for the reference.
 
-[![CI](https://github.com/FlashLabAE/HBFSim/actions/workflows/ci.yml/badge.svg)](https://github.com/FlashLabAE/HBFSim/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-informational)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-informational)
