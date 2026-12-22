@@ -249,8 +249,11 @@ def _header(key: str) -> str:
 
 
 def format_table(rows: Sequence[Mapping[str, Any]], *, metrics: Sequence[str] = DEFAULT_TABLE_METRICS,
-                 style: str = "text") -> str:
-    """Render records as an aligned text table, Markdown, CSV, or JSON."""
+                 style: str = "text", left: int | None = None) -> str:
+    """Render records as an aligned text table, Markdown, CSV, or JSON.
+
+    The first ``left`` columns are flush left; by default all that are not metrics.
+    """
 
     if not rows:
         return "(no results)"
@@ -266,20 +269,27 @@ def format_table(rows: Sequence[Mapping[str, Any]], *, metrics: Sequence[str] = 
         return buffer.getvalue().rstrip("\n")
     headers = [_header(key) for key in columns]
     cells = [[format_value(row.get(key)) for key in columns] for row in rows]
+    return render_table(headers, cells, left=len(label_keys) if left is None else left, style=style)
+
+
+def render_table(headers: Sequence[str], cells: Sequence[Sequence[str]], *, left: int = 1,
+                 style: str = "text") -> str:
+    """Lay out string cells: the first ``left`` columns flush left, the rest flush right."""
+
     if style == "markdown":
         lines = ["| " + " | ".join(headers) + " |",
-                 "|" + "|".join("---" if index < len(label_keys) else "---:"
-                                for index in range(len(columns))) + "|"]
+                 "|" + "|".join("---" if index < left else "---:"
+                                for index in range(len(headers))) + "|"]
         lines += ["| " + " | ".join(row) + " |" for row in cells]
         return "\n".join(lines)
     if style != "text":
         raise HbfsimError(f"unknown table style {style!r}")
-    widths = [max(len(headers[i]), *(len(row[i]) for row in cells)) for i in range(len(columns))]
+    widths = [max(len(headers[i]), *(len(row[i]) for row in cells)) for i in range(len(headers))]
 
     def render(values: Iterable[str]) -> str:
         parts = []
         for index, value in enumerate(values):
-            if index < len(label_keys):
+            if index < left:
                 parts.append(value.ljust(widths[index]))
             else:
                 parts.append(value.rjust(widths[index]))

@@ -2,6 +2,7 @@
 #include "app/sha256.hpp"
 #include "app/source_provenance.hpp"
 #include "app/system_config.hpp"
+#include "host/hbf_bandwidth_limits.hpp"
 #include "host/hbf_persistent_image.hpp"
 
 #include <algorithm>
@@ -167,6 +168,56 @@ std::uint32_t parse_u32(std::string_view value, std::string_view option) {
     return static_cast<std::uint32_t>(result);
 }
 
+// Per-stack payload ceilings of the resolved HBF configuration, beside the
+// geometry: what each resource alone could carry, so a client can name the
+// one that binds before it simulates anything.
+void write_bandwidth_limits(std::ostream& output, const hbfsim::app::SystemConfig& system) {
+    const auto& device = system.hbf.device;
+    const auto limits = hbfsim::host::derive_bandwidth_limits(system.hbf);
+    const auto precision = output.precision(10);
+    const auto optional = [&output](const char* name, const std::optional<double>& value) {
+        output << ",\"" << name << "\":";
+        if (value) output << *value; else output << "null";
+    };
+    const auto direction = [&](const char* name, const hbfsim::host::HbfDirectionLimits& value) {
+        output << ",\"" << name << "\":{\"array\":" << value.array
+               << ",\"sequencer\":" << value.sequencer << ",\"ecc\":" << value.ecc
+               << ",\"raw_channel\":" << value.raw_channel << ",\"tsv\":" << value.tsv
+               << ",\"logic_sram\":" << value.logic_sram
+               << ",\"interface\":" << value.interface;
+        optional("thermal", value.thermal);
+    };
+    output << ",\"hbf_limits\":{\"unit\":\"payload GB/s per stack, each resource alone\""
+           << ",\"banks_per_stack\":" << limits.banks_per_stack
+           << ",\"dies_per_stack\":" << limits.dies_per_stack
+           << ",\"channels_per_die\":" << device.resolved_channels_per_die()
+           << ",\"speed_grade\":" << device.speed_grade
+           << ",\"read_ns\":" << device.t_read_page_ns
+           << ",\"program_ns\":" << device.t_program_page_ns
+           << ",\"erase_ns\":" << device.t_erase_block_ns;
+    direction("read", limits.read);
+    output << ",\"credits\":" << limits.read_credits;
+    optional("mapping_lookup", limits.mapping_lookup);
+    output << "}";
+    direction("program", limits.program);
+    output << "},\"base_die_link\":{\"read\":" << system.base_die_link.read_bandwidth_GBps
+           << ",\"write\":" << system.base_die_link.write_bandwidth_GBps << "}"
+           << ",\"thermal\":";
+    if (limits.light_budget_w) {
+        output << "{\"light_budget_w\":" << *limits.light_budget_w
+               << ",\"static_power_w\":" << device.thermal_static_power_w
+               << ",\"boundary_c\":" << device.thermal_ambient_c + device.thermal_neighbor_heat_c
+               << ",\"throttle_c\":" << device.thermal_throttle_c
+               << ",\"resistance_c_per_w\":" << device.thermal_resistance_c_per_w
+               << ",\"read_pj_per_bit\":" << device.thermal_read_energy_pj_per_bit
+               << ",\"program_pj_per_bit\":" << device.thermal_program_energy_pj_per_bit << "}";
+    } else {
+        output << "null";
+    }
+    output << "}";
+    output.precision(precision);
+}
+
 void usage(const char* executable) {
     std::cout
         << "Usage: " << executable << " --system-config FILE [options]\n\n"
@@ -175,7 +226,8 @@ void usage(const char* executable) {
         << "Workload semantics, placement policies, and experiment matrices live\n"
         << "outside this executable.\n\n"
         << "Session options:\n"
-        << "  --describe-system                 print resolved geometry/capacity and exit\n"
+        << "  --describe-system                 print resolved geometry, capacity and\n"
+        << "                                    per-stack bandwidth ceilings, and exit\n"
         << "  --system-config FILE              repeatable system/physical config\n"
         << "  --enable-hbm BOOL                 instantiate HBM\n"
         << "  --enable-hbf BOOL                 instantiate HBF\n"
@@ -362,6 +414,9 @@ int main(int argc, char** argv) {
                        << ",\"hbf-ctrl-dram-latency-ns\":" << geometry.host.ctrl_dram_latency_ns
                        << ",\"hbf-ctrl-dram-issue-ns\":" << geometry.host.ctrl_dram_issue_ns
                        << ",\"hbf-logic-scheduler-issue-ns\":" << geometry.device.logic_scheduler_issue_ns << "}";
+            }
+            if (options.enable_hbf) {
+                write_bandwidth_limits(output, system);
             }
             output << "}\n" << std::flush;
             return 0;

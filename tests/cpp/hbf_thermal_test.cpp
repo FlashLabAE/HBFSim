@@ -480,6 +480,7 @@ void independent_banks_backfill_thermal_budget() {
         HbfConfig config;
         config.device.stacks = 1;
         config.device.channels_per_stack = banks == 2 ? 1 : 16;
+        config.device.dies_per_channel = 1;
         config.device.planes_per_die = banks == 2 ? 2 : 16;
         config.device.blocks_per_plane = 16;
         config.device.thermal_enabled = true;

@@ -15,6 +15,9 @@ Python::
     points = hbfsim.sweep(vary={"hbf-read-ns": [2000, 4000, 8000]},
                           scenarios="all-hbf")
 
+    result = hbfsim.run_workload("moe-decode")
+    print(result.report())
+
 This package only orchestrates the compiled programs and reads their
 receipts; the physical model lives in C++ (``src/``) and the low-level
 transaction protocol in :mod:`hbfsim_client`.
@@ -35,6 +38,7 @@ from hbfsim.catalog import (
     profiles,
     resolve,
 )
+from hbfsim.limits import BandwidthLimits, bandwidth_limits
 from hbfsim.results import (
     METRICS,
     RunResult,
@@ -50,6 +54,7 @@ from hbfsim.runner import (
     run,
     sweep,
 )
+from hbfsim.workload import Offload, WorkloadResult, run_workload
 from hbfsim.workspace import (
     HbfsimError,
     build,
@@ -63,14 +68,18 @@ from hbfsim.workspace import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "BandwidthLimits",
     "CORE_SCENARIOS",
     "HbfsimError",
     "METRICS",
+    "Offload",
     "RunResult",
     "RunSpec",
     "SCENARIOS",
     "ScenarioResult",
     "SweepPoint",
+    "WorkloadResult",
+    "bandwidth_limits",
     "build",
     "build_directory",
     "default_policy",
@@ -86,5 +95,6 @@ __all__ = [
     "require_executable",
     "resolve",
     "run",
+    "run_workload",
     "sweep",
 ]

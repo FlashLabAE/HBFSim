@@ -132,7 +132,7 @@ const std::unordered_set<std::string>& owned_keys() {
         "hbm-service-group-channels",
         "hbm-queue-depth", "hbm-interleave-bytes",
         "hbf-standard", "hbm-standard", "hbf-speed-grade", "hbf-processor-interconnect", "hbf-stacks", "hbf-channels",
-        "hbf-dies-per-channel", "hbf-planes-per-die",
+        "hbf-dies-per-channel", "hbf-channels-per-die", "hbf-planes-per-die",
         "hbf-blocks-per-plane", "hbf-pages-per-block", "hbf-page-size",
         "hbf-oob-bytes", "hbf-media-lanes-per-plane",
          "hbf-page-buffer-banks-per-plane",
@@ -395,6 +395,7 @@ void SystemConfigBuilder::apply(std::string_view key, std::string_view value) {
     SET_U32("hbf-stacks", hbf_.device.stacks)
     SET_U32("hbf-channels", hbf_.device.channels_per_stack)
     SET_U32("hbf-dies-per-channel", hbf_.device.dies_per_channel)
+    SET_U32("hbf-channels-per-die", hbf_.device.channels_per_die)
     SET_U32("hbf-planes-per-die", hbf_.device.planes_per_die)
     SET_U32("hbf-blocks-per-plane", hbf_.device.blocks_per_plane)
     SET_U32("hbf-pages-per-block", hbf_.device.pages_per_block)

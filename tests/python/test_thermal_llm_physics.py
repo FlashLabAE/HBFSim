@@ -205,10 +205,11 @@ class ThermalPhysicsTests(unittest.TestCase):
 
     # 3. Light throttling: budget over energy per bit, worse at hotter boundaries
     def test_light_throttling_caps_decode_bandwidth_by_package_boundary(self):
-        burst = read_burst(64 * MIB)
+        size = 256 * MIB  # 16 pages per bank, so the first and last sense do not set the rate
+        burst = read_burst(size)
         off = Run("thermal-off", (), {"hbf-thermal-enable": "false"}, [burst],
-                  pages=64 * MIB // PAGE, out=self.out / "cap-off")
-        off_GBps = 64 * MIB / off.result.elapsed_ns / off.stacks
+                  pages=size // PAGE, out=self.out / "cap-off")
+        off_GBps = size / off.result.elapsed_ns / off.stacks
         self.assertAlmostEqual(off_GBps, self.array_GBps_per_stack, delta=0.08 * self.array_GBps_per_stack,
                                msg="without the thermal model the array sets the read bandwidth")
         previous = math.inf
@@ -216,15 +217,15 @@ class ThermalPhysicsTests(unittest.TestCase):
         for overlay, boundary in (("thermal-boundary-55c", 55.0), ("thermal-boundary-65c", 65.0),
                                   ("thermal-boundary-70c", 70.0)):
             run = Run(f"cap-{boundary:.0f}", ("thermal-steady-state-start", overlay), {}, [burst],
-                      pages=64 * MIB // PAGE, out=self.out / f"cap-{boundary:.0f}")
+                      pages=size // PAGE, out=self.out / f"cap-{boundary:.0f}")
             self.assertAlmostEqual(run.thermal["boundary_temperature_c"], boundary)
-            achieved = 64 * MIB / run.result.elapsed_ns / run.stacks
+            achieved = size / run.result.elapsed_ns / run.stacks
             expected = self.sustainable_GBps(boundary)
             self.assertAlmostEqual(achieved, expected, delta=0.07 * expected,
                                    msg=f"{boundary:.0f} C boundary: budget {self.budget_w(boundary):.1f} W "
                                        f"should cap reads near {expected:.1f} GB/s per stack")
             self.assertLess(achieved, previous, "a hotter package must serve less")
-            self.assertEqual(run.counter("thermal_throttled_media_ops"), 64 * MIB // PAGE,
+            self.assertEqual(run.counter("thermal_throttled_media_ops"), size // PAGE,
                              "every page of a burst at the light ceiling is paced")
             self.assertEqual(int(run.state["thermal_throttled_stacks"]), run.stacks,
                              "at the derived budget the stacks stay at LTT: light throttling never releases")
@@ -269,7 +270,7 @@ class ThermalPhysicsTests(unittest.TestCase):
     def test_cattrip_halts_last_the_rc_cooling_time(self):
         tau_s = 2e-5
         boundary = 70.0
-        budget_w = 12.0
+        budget_w = 2.0 * self.budget_w(boundary)  # settles above STT
         idle_c = boundary + self.static_w * self.resistance
         # Single-page requests keep the per-stack deposit granularity at one
         # page, so STT is overshot by microkelvins and every halt is the RC
@@ -277,9 +278,9 @@ class ThermalPhysicsTests(unittest.TestCase):
         run = Run("severe", ("thermal-steady-state-start", "thermal-boundary-70c"),
                   {"hbf-thermal-throttle-power-w": budget_w,
                    "hbf-thermal-capacitance-j-per-c": tau_s / self.resistance},
-                  [read_burst(64 * MIB, chunk_bytes=PAGE)], pages=64 * MIB // PAGE, out=self.out / "severe")
+                  [read_burst(128 * MIB, chunk_bytes=PAGE)], pages=128 * MIB // PAGE, out=self.out / "severe")
         halts = run.counter("thermal_severe_engagements")
-        self.assertGreater(halts, 0, "a 12 W budget behind a 70 C boundary must reach STT")
+        self.assertGreater(halts, 0, "twice the budget the boundary can carry must reach STT")
         self.assertEqual(int(run.state["thermal_cattrip_stacks"]), run.stacks, "TMON.CES is set on every stack")
         halt_s = run.counter("thermal_severe_span_ns") / 1e9 / halts
         expected_s = tau_s * math.log((self.stt - idle_c) / (self.ltt - idle_c))
@@ -290,7 +291,7 @@ class ThermalPhysicsTests(unittest.TestCase):
         self.assertLess(peak, self.stt + self.read_j_per_page / (tau_s / self.resistance) + 1e-6,
                         "STT is overshot by at most one page deposit")
         # Nothing is served during a halt: per stack, the burst takes at least
-        # the halted time plus the paced time at the 12 W budget.
+        # the halted time plus the paced time at that budget.
         paced_s = run.counter("thermal_throttled_media_ops") * self.read_j_per_page / budget_w / run.stacks
         halted_s = run.counter("thermal_severe_span_ns") / 1e9 / run.stacks
         self.assertGreaterEqual(run.finish_ns / 1e9, 0.97 * (paced_s + halted_s))
@@ -364,10 +365,13 @@ class ThermalPhysicsTests(unittest.TestCase):
             self.assertEqual(steps, round(steps), f"{key} must sit on the TTTEMP 0.5 C grid")
             self.assertTrue(60.0 <= t[key] <= 123.5)
         self.assertLess(t["idle_temperature_c"], t["release_c"], "an idle stack must be able to leave throttling")
-        self.assertGreaterEqual(self.sustainable_GBps(t["boundary_temperature_c"]), self.array_GBps_per_stack,
-                                "at the warm-water inlet boundary the shipped stack is array-bound, not thermally bound")
-        self.assertLess(self.sustainable_GBps(70.0), 0.5 * self.array_GBps_per_stack,
-                        "behind a full-load package neighbor it is thermally bound")
+        on_water = self.sustainable_GBps(t["boundary_temperature_c"])
+        self.assertLess(on_water, self.array_GBps_per_stack,
+                        "heat, not the array, sets what the shipped stack sustains even on warm water")
+        self.assertGreater(on_water, 0.5 * self.array_GBps_per_stack,
+                           "that cooling still carries more than half of the array's rate")
+        self.assertLess(self.sustainable_GBps(70.0), 0.5 * on_water,
+                        "a full-load package neighbor takes more than half of it away")
         self.report(f"[thresholds] RTT {t['release_c']} < LTT {t['throttle_c']} < STT {t['severe_c']} "
                     f"< shutdown {t['shutdown_c']} C; idle {t['idle_temperature_c']:.1f} C; "
                     f"sustainable {self.sustainable_GBps(45.0):.0f} GB/s per stack at 45 C vs "

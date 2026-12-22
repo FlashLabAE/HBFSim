@@ -214,10 +214,6 @@ class SystemConfigTests(unittest.TestCase):
                 config = load_config(name)
                 page_bytes = int(config["hbf-page-size"])
                 codeword_bytes = page_bytes + int(config["hbf-oob-bytes"])
-                dies_per_stack = (
-                    int(config["hbf-channels"]) *
-                    int(config["hbf-dies-per-channel"])
-                )
                 channels_per_stack = int(config["hbf-channels"])
                 interface_GBps = channels_per_stack * {1:48, 2:96, 3:192}[int(config["hbf-speed-grade"])]
                 required_raw_GBps = (
@@ -239,21 +235,11 @@ class SystemConfigTests(unittest.TestCase):
                     msg=f"command+raw TSV bandwidth drifted in {name}",
                 )
                 for direction in ("decode", "encode"):
-                    raw_GBps_per_die = float(
-                        config[f"hbf-ecc-{direction}-raw-bw"])
+                    # Each die behind a channel has its own engine at the
+                    # channel's rate, so one die alone can fill the channel.
                     self.assertAlmostEqual(
-                        dies_per_stack * raw_GBps_per_die,
-                        required_raw_GBps,
-                        places=9,
-                        msg=f"aggregate {direction} raw bandwidth drifted in {name}",
-                    )
-                    payload_ceiling_GBps = (
-                        dies_per_stack * raw_GBps_per_die *
-                        page_bytes / codeword_bytes
-                    )
-                    self.assertAlmostEqual(
-                        payload_ceiling_GBps,
-                        interface_GBps,
+                        float(config[f"hbf-ecc-{direction}-raw-bw"]),
+                        float(config["hbf-channel-bw"]),
                         places=9,
                         msg=f"{direction} ECC provisioning drifted from HBIO in {name}",
                     )
@@ -296,6 +282,21 @@ class SystemConfigTests(unittest.TestCase):
                     msg="a composition topology point changed media timing",
                 )
 
+    def test_every_profile_ships_one_stack_and_one_cooling(self) -> None:
+        names = (*self.PUBLISHED_CONFIGS, *(f"miniquick/{name}" for name in self.EXPECTED_STACKS))
+        reference = load_config(self.BASELINE_CONFIG)
+        shared = {key for key in reference if "-thermal-" in key} | {
+            "hbf-channels", "hbf-dies-per-channel", "hbf-planes-per-die",
+            "hbf-pages-per-block", "hbf-read-ns", "hbf-program-ns", "hbf-erase-ns"}
+        for name in names:
+            with self.subTest(config=name):
+                config = load_config(name)
+                self.assertEqual({key: config.get(key) for key in shared},
+                                 {key: reference[key] for key in shared})
+                # L2P lookup units divide evenly, as a partitioned pool requires.
+                self.assertEqual(int(config["hbf-mapping-compute-workers"]),
+                                 8 * int(config["hbf-stacks"]))
+
     def test_ocp_profiles_have_one_bank_sense_and_device_transport(self) -> None:
         for name in self.PUBLISHED_CONFIGS:
             with self.subTest(config=name):
@@ -303,7 +304,7 @@ class SystemConfigTests(unittest.TestCase):
                 self.assertEqual(config['hbf-standard'], 'OCP-HBF-0.7.0-2026-08-03')
                 self.assertEqual(config['hbm-standard'], 'JEDEC-JESD270-4-2025-04')
                 self.assertEqual(int(config['hbf-channels']), 16)
-                self.assertEqual(int(config['hbf-dies-per-channel']), 1)
+                self.assertEqual(int(config['hbf-dies-per-channel']), 4)
                 self.assertEqual(int(config['hbf-planes-per-die']), 16)
                 self.assertEqual(int(config['hbf-media-lanes-per-plane']), 1)
                 self.assertEqual(int(config['hbf-page-buffer-banks-per-plane']), 2)

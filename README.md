@@ -1,7 +1,7 @@
 # HBFSim
 
 > Status: Current
-> Last reviewed: 2026-12-02
+> Last reviewed: 2026-12-22
 
 **A simulator and playground for High-Bandwidth Flash (HBF) memory systems in AI.**
 
@@ -41,24 +41,37 @@ Apple Clang 21) and Python 3.10+. No Python packages are required.
 git clone https://github.com/FlashLabAE/HBFSim.git
 cd HBFSim
 python3 -m hbfsim doctor        # check the toolchain
-python3 -m hbfsim quickstart    # build (about a minute, once) and run a first comparison
+python3 -m hbfsim quickstart    # build (about a minute, once) and run two first experiments
 ```
 
-`quickstart` replays a small LLM-like memory trace (weights, KV cache,
+`quickstart` first replays a small LLM-like memory trace (weights, KV cache,
 scratch) on a server with 4 HBM stacks and 4 HBF stacks under five placement
-policies:
+policies, to show what flash costs:
 
 ```text
 scenario       makespan (us)  throughput (GB/s)  mean lat (us)  p95 lat (us)  HBM ops  HBF ops  HBF WAF
 -------------  -------------  -----------------  -------------  ------------  -------  -------  -------
 all-hbm                3.383              36.32         0.4029         1.194    1,920        0        -
-all-hbf                5,177             0.1198          276.6         927.8        0    1,920    3.667
-flat                   4,161              13.64          2.444         6.786    1,024      896    3.667
+all-hbf                5,177             0.1199          276.5         927.8        0    1,920    3.667
+flat                   4,161              13.64          2.444         6.785    1,024      896    3.667
 direct-read            2,049            0.05998          547.4         1,855      896    1,024        -
-hbf-streaming          2,195              2.821           26.3         40.58    1,964       44     1.25
+hbf-streaming          2,192              3.098          22.41         36.69    1,964       44     1.25
 ```
 
-It then explains every column and suggests next steps. Prefer a container?
+That trace moves 0.1 MB, which HBM holds easily. The second experiment shows what
+HBF's capacity buys: one decode step of a 405B model with 32 sequences, 572 GB
+that the HBM of one package cannot hold.
+
+```text
+verdict: needs HBF: no other single package serves it
+  - HBF needs 148 ms per decode iteration against a target of 175 ms, limited by heat
+  - the flash lasts 10.3 years at this load, worn mostly by read disturb (needed: 5)
+  - all-HBM takes 2 packages to hold 572 GB at 371 GB each
+  - host LPDDR5X over NVLink-C2C: 1.9x too slow
+  ...
+```
+
+Prefer a container?
 Open the repository in a [dev container or GitHub Codespace](.devcontainer/devcontainer.json);
 it builds everything on creation.
 
@@ -66,6 +79,8 @@ it builds everything on creation.
 
 | Question | Start with |
 | --- | --- |
+| Does a workload need HBF, or would host memory, an SSD or more HBM do? | `python3 -m hbfsim workload all`, [guide](docs/guides/hbf-workloads.md), [example 9](examples/09_does_it_need_hbf.py) |
+| What bounds a stack: array, interface, ECC, mapping or heat? | `python3 -m hbfsim limits`, [recipe](docs/guides/design-space.md#what-bounds-an-hbf-stack) |
 | How far is HBF from HBM, and which hybrid placement closes the gap? | `python3 -m hbfsim quickstart`, [example 1](examples/01_first_comparison.py) |
 | Is read bandwidth limited by the HBF interface grade or by the NAND array? | [example 3](examples/03_read_bandwidth_ceiling.py) |
 | What do flash-translation mapping strategies cost in latency, WAF and wear? | [example 2](examples/02_ftl_mapping_tradeoffs.py) |
@@ -82,6 +97,7 @@ python3 -m hbfsim list systems            # hardware profiles, overlays, scenari
 python3 -m hbfsim run --system server-hbm128-hbf1024 --overlay ocp-v070-grade1 --set hbf-read-ns=8000
 python3 -m hbfsim sweep --vary hbf-read-ns=2000,4000,8000 --vary overlay=ocp-v070-grade1,ocp-v070-grade2
 python3 -m hbfsim show out/run-*/         # tabulate earlier runs side by side
+python3 -m hbfsim workload moe-decode --vary batch=4,8,16,32
 ```
 
 The [design-space recipes](docs/guides/design-space.md) collect verified
@@ -253,7 +269,7 @@ is not modeled.
 | You want to… | Look in |
 | --- | --- |
 | Run and explore | [`hbfsim/`](hbfsim/README.md) front door, [`examples/`](examples/README.md), [`configs/`](configs/README.md) |
-| Bring workloads | [`workloads/`](workloads/README.md) trace generation, locality analysis and quality checks |
+| Bring workloads | [`workloads/`](workloads/README.md) the serving workload catalog, trace generation, locality analysis and quality checks |
 | Write policies and frontends | [`hbfsim_client/`](hbfsim_client/README.md) transaction protocol, [`src/policies/`](src/README.md) reference policies |
 | Understand or change the model | [`src/physical/`, `src/host/`](src/README.md), [`docs/reference/`](docs/README.md#reference) |
 | Check correctness | [`tests/`](tests/README.md), [`verification/`](verification/README.md) |

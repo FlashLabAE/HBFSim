@@ -122,7 +122,7 @@ class PackageThermalTests(unittest.TestCase):
         self.assertGreater(run.package["gpu_final_temperature_c"], 45.0)
 
     def test_tiered_traffic_heats_hbm_and_the_hbf_boundary_more_than_peer_traffic(self):
-        logical = 256 * MIB
+        logical = 1024 * MIB  # several package update intervals at the array's rate
         hbf_pages = logical // PAGE
         # Peer: a quarter of the logical bytes hit HBM, the rest is read from HBF.
         peer = hbm_ops("h", "R", logical // 4, MIB) + hbf_reads("f", hbf_pages * 3 // 4, 64)

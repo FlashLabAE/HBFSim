@@ -1,4 +1,5 @@
 #include "physical/external/external_backing_device.hpp"
+#include "host/hbf_bandwidth_limits.hpp"
 #include "host/hbf_controller.hpp"
 #include "app/hbf_wear_report.hpp"
 #include "physical/hbm/hbm_device.hpp"
@@ -4760,6 +4761,10 @@ void write_system_config_keys(std::ostream& out, const SystemConfig& system) {
     put("hbf-stacks", hbf.device.stacks);
     put("hbf-channels", hbf.device.channels_per_stack);
     put("hbf-dies-per-channel", hbf.device.dies_per_channel);
+    // Exported only when set, so configs that leave it derived keep their bytes.
+    if (hbf.device.channels_per_die != 0) {
+        put("hbf-channels-per-die", hbf.device.channels_per_die);
+    }
     put("hbf-planes-per-die", hbf.device.planes_per_die);
     put("hbf-blocks-per-plane", hbf.device.blocks_per_plane);
     put("hbf-pages-per-block", hbf.device.pages_per_block);
@@ -4950,7 +4955,7 @@ void write_system_config_keys(std::ostream& out, const SystemConfig& system) {
     }
 
     static const std::set<std::string> alternative_or_conditional{
-        "hbf-capacity-bytes", "hbf-capacity-ratio",
+        "hbf-capacity-bytes", "hbf-capacity-ratio", "hbf-channels-per-die",
         "hbf-ctrl-dram-bytes", "hbf-ctrl-dram-capacity-denominator",
         "hbf-mapping-compute-workers", "hbf-read-buffer-coalescing",
         "hbf-read-mshr-entries-per-stack", "hbf-read-mshr-targets-per-entry", "hbf-read-mshr-check-ns",
@@ -5297,41 +5302,21 @@ SanityReport run_sanity_checks(
             ok = false;
         }
         if (result.has_hbf) {
-            const double codeword_bytes = static_cast<double>(
-                resolved_hbf.device.page_size_bytes + resolved_hbf.device.oob_bytes_per_page);
-            const double dies_per_stack = static_cast<double>(
-                resolved_hbf.device.channels_per_stack) * resolved_hbf.device.dies_per_channel;
-            const double payload_fraction =
-                static_cast<double>(resolved_hbf.device.page_size_bytes) / codeword_bytes;
-            const double decode_ceiling_GBps = dies_per_stack *
-                resolved_hbf.device.ecc_decode_raw_bandwidth_GBps_per_die *
-                payload_fraction;
-            const double encode_ceiling_GBps = dies_per_stack *
-                resolved_hbf.device.ecc_encode_raw_bandwidth_GBps_per_die *
-                payload_fraction;
-            const double channel_ceiling_GBps =
-                static_cast<double>(resolved_hbf.device.channels_per_stack) *
-                resolved_hbf.device.channel_bandwidth_GBps * payload_fraction;
-            const double tsv_wire_bytes = codeword_bytes +
-                static_cast<double>(resolved_hbf.device.command_address_bytes);
-            const double tsv_payload_fraction =
-                static_cast<double>(resolved_hbf.device.page_size_bytes) / tsv_wire_bytes;
-            const double tsv_ceiling_GBps =
-                resolved_hbf.device.tsv_bandwidth_GBps * tsv_payload_fraction;
-            const double hbio_GBps = resolved_hbf.device.hb_io_bandwidth_GBps();
-            if (decode_ceiling_GBps + 1e-9 < hbio_GBps) {
+            const auto limits = hbfsim::host::derive_bandwidth_limits(resolved_hbf);
+            const double hbio_GBps = limits.read.interface;
+            if (limits.read.ecc + 1e-9 < hbio_GBps) {
                 result.warnings.push_back(
                     "configured ECC decode payload ceiling is below HBF HBIO bandwidth");
             }
-            if (encode_ceiling_GBps + 1e-9 < hbio_GBps) {
+            if (limits.program.ecc + 1e-9 < hbio_GBps) {
                 result.warnings.push_back(
                     "configured ECC encode payload ceiling is below HBF HBIO bandwidth");
             }
-            if (channel_ceiling_GBps + 1e-9 < hbio_GBps) {
+            if (limits.read.raw_channel + 1e-9 < hbio_GBps) {
                 result.warnings.push_back(
                     "aggregate raw channel payload ceiling is below HBF HBIO bandwidth");
             }
-            if (tsv_ceiling_GBps + 1e-9 < hbio_GBps) {
+            if (limits.read.tsv + 1e-9 < hbio_GBps) {
                 result.warnings.push_back(
                     "shared TSV command+raw payload ceiling is below HBF HBIO bandwidth");
             }
@@ -6746,6 +6731,7 @@ void write_summary_json(
     out << "      \"stacks\": " << resolved_hbf.device.stacks << ",\n";
     out << "      \"channels\": " << resolved_hbf.device.channels_per_stack << ",\n";
     out << "      \"dies_per_channel\": " << resolved_hbf.device.dies_per_channel << ",\n";
+    out << "      \"channels_per_die\": " << resolved_hbf.device.resolved_channels_per_die() << ",\n";
     out << "      \"planes_per_die\": " << resolved_hbf.device.planes_per_die << ",\n";
     out << "      \"blocks_per_plane\": " << resolved_hbf.device.blocks_per_plane << ",\n";
     out << "      \"pages_per_block\": " << resolved_hbf.device.pages_per_block << ",\n";

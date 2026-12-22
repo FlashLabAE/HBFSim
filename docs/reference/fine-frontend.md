@@ -1,7 +1,7 @@
 # Fine frontend baseline v1
 
 > Status: Current
-> Last reviewed: 2026-10-23
+> Last reviewed: 2026-12-22
 
 Frozen on 2026-10-23 after the approved configuration-only OCP update and paired
 whole-model qualification. `open_fine_session` defaults to fine-v1; ordinary
@@ -12,7 +12,7 @@ share this policy, and coarse inputs may explicitly select it.
 |---|---|
 | Same-page read sharing | Enabled |
 | Admission-timed page MSHR and buffer tags | Enabled; software future history separate from hardware entries |
-| Entry budget | Native auto: Q +2P, reference4608 per stack |
+| Entry budget | Native auto: Q + 2P, 6,144 per default stack (4,096 + 2 x 1,024) |
 | Targets per page |64; OCP v0.7.0 section 5.3.1 items 1/3, six ID bits for64 commands per4KiB |
 | Ingress interval |0.03125ns/stack =0.5ns/channel /16; independent channels, sections 4.3/5.1, grade 2 approximately 2GHz AXI |
 | Mapping workers |64 total; nominal host policy |

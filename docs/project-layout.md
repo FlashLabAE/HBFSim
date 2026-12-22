@@ -1,7 +1,7 @@
 # Project layout
 
 > Status: Current
-> Last reviewed: 2026-09-29
+> Last reviewed: 2026-12-22
 
 The repository is organized by responsibility. A file has one obvious home,
 and moving a responsibility means updating its callers rather than leaving
@@ -9,7 +9,7 @@ compatibility wrappers behind.
 
 | Path | Responsibility | Typical user |
 | --- | --- | --- |
-| `hbfsim/` | Front door: build, discover configs, run, sweep and tabulate; `open_session` for Python policies | all users |
+| `hbfsim/` | Front door: build, discover configs, run, sweep and tabulate; stack limits and workload verdicts; `open_session` for Python policies | all users |
 | `examples/` | Small runnable scripts, one question each; every script is a CTest case | new users |
 | `src/app/` | The `hbfsim` engine CLI and the `hbfsim-reference` runner | simulator users |
 | `src/physical/` | Semantic-free devices, links, and transaction-session execution | model developers |
@@ -20,7 +20,7 @@ compatibility wrappers behind.
 | `configs/overlays/` | One-purpose overrides applied after a system profile | everyone running a sweep |
 | `configs/parameter-provenance.json` | The evidence grade and source of every physical key | contributors |
 | `hbfsim_client/` | Semantic-free transaction protocol and persistent simulator client | frontend developers |
-| `workloads/` | Synthetic trace generation, locality analysis and workload qualification | workload authors |
+| `workloads/` | Serving workloads at real model size, synthetic trace generation, locality analysis and workload qualification | workload authors |
 | `reports/` | Summary comparison and visualization | results readers |
 | `verification/core/` | Shared contracts, ledgers, and certificates | verification developers |
 | `verification/oracles/` | Independent reference models | verification developers |

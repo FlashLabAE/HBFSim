@@ -58,6 +58,7 @@ HbfConfig drain_config() {
     HbfConfig config;
     config.device.stacks = kStacks;
     config.device.channels_per_stack = 1;
+    config.device.dies_per_channel = 1;
     config.device.planes_per_die = 1;
     config.device.blocks_per_plane = 16;
     config.device.pages_per_block = 4;

@@ -10,7 +10,7 @@
 // thousands of fills, hits, invalidations, and causal-frontier retirements.
 int main() {
     using namespace hbfsim::physical::hbf;
-    HbfDeviceConfig c; c.channels_per_stack=1; c.planes_per_die=4;
+    HbfDeviceConfig c; c.channels_per_stack=1; c.dies_per_channel=1; c.planes_per_die=4;
     c.blocks_per_plane=16; c.pages_per_block=16;
     HbfDevice d(c);
     std::array<std::vector<std::uint64_t>,4> oracle;

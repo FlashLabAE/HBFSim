@@ -1,7 +1,7 @@
 # Verification coverage
 
 > Status: Current
-> Last reviewed: 2026-11-03
+> Last reviewed: 2026-12-22
 
 This page answers "does the code faithfully execute the declared model?". It
 does not answer "is the declared model the future HBF silicon?". The former is
@@ -68,6 +68,7 @@ conformance are outside this transaction simulator; see [model](../reference/mod
 | Contract | Evidence entry |
 |---|---|
 | Grades 1/2/3, per-channel command/RX/TX work, geometry limits, aligned reads and sequential writes | `ocp_standard_contract`, `hbf_ocp_v070_grades_effective` |
+| Dies that serve several channels, up to 16 dies behind a channel, and the Grade's die maximum; the stack and cooling every profile ships, and the former ones one overlay away; ceilings derived by hand, approached and never passed by simulated reads and programs | `hbf_bandwidth_limits`, `hbfsim_bandwidth_limits_contract` |
 | Same-Bank sensing serializes; different Banks overlap; trace on/off preserves service | `physical_probe hbf-bank-pipeline` |
 | ECC initiation throughput differs from response latency; OOB stays internal | `physical_probe hbf-ecc-pipeline` |
 | Two decoded pages per Bank, temporal fills, eviction, invalidation and future-gap scheduling | `hbf_read_buffer_pressure_test`, `hbf_read_buffer_handoff_test` |
@@ -126,6 +127,7 @@ not claimed as a separately implemented full Host controller.
 | Provenance | Schema, git commit and dirty flag, build, argv/cwd, trace SHA-256 and the complete configuration are all present | `analytical_microbench`, `certificate_contracts` |
 | Analytical bounds | HBM busy work is recomputed exactly from bytes/bandwidth; the 25-point media/HBIO phase boundary of the isolated HBF read pipeline cancels the start-up term with two length sets; the Direct mixed makespan equals the slower of the independent tiers with both sides' resource work unchanged; dropped points, changed ranges or serialization are rejected | `analytical_microbench`, `certificate_contracts` |
 | Certificate binding | Certificate schema v8 binds `hbfsim`, the ledger probe, the physical probe, every tracked external-evidence input and the sanitizer platform/runtime policy, and requires the behavior-only placement differential and the analytical gate; a summary obtained directly is fixed at `exploratory_unattached`, and a certificate is attached only after verifying a clean commit, the input digests and the exact binary | `certificate_contracts` |
+| Workload verdicts | Model shapes reproduce published parameter counts; placement and flash-life arithmetic by hand; each verdict comes out of a simulated run; steps stay within 10% of the ceiling that binds them and never beat it | `hbfsim_workload_contract` |
 | Metric naming | User-completion throughput and drain-inclusive makespan throughput are reported separately; the primary latency is offer→completion, with the service and source distributions kept independently; wall-clock span, latency work, stage work and resource busy time are separate domains | summary schema v18, `summary_time_breakdown_contract` |
 | Time-breakdown contract | offered + post-offer = user completion; user completion + drain = makespan; JSON and CSV scalars agree; trace off/full does not change the result | `summary_time_breakdown_contract` |
 | Time reports | The report renderer produces long-form CSV, Markdown and self-contained HTML from the summary; the visualization facets additive wall time, latency work, overlapping stage work and resource capacity; parent/child attribution, rejection of bad contracts before writing, and atomic outputs are all gated | `time_breakdown_report_renderer`, `time_breakdown_visualization_renderer`, `component_contracts` |

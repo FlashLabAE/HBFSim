@@ -1,7 +1,7 @@
 # Extending HBFSim
 
 > Status: Current
-> Last reviewed: 2026-09-29
+> Last reviewed: 2026-12-22
 
 HBFSim is built so that most new ideas never touch the physical model. This
 guide orders the extension points from least to most effort; start at the top
@@ -10,7 +10,7 @@ and move down only when an idea needs it.
 | You want to… | Extension point | Language | Touches the engine? |
 | --- | --- | --- | --- |
 | try other hardware parameters | a configuration overlay | `key=value` | no |
-| study another workload | a trace file or generator | any / Python | no |
+| study another workload | a step's demand, or a trace file or generator | any / Python | no |
 | test a placement, caching, migration or prefetch idea | a Python policy on the session API | Python | no |
 | ship a policy for trace replay | a reference policy | C++ | no (links against it) |
 | add a report or metric | summary readers | Python | no |
@@ -42,7 +42,13 @@ unpublished specification are fine; label them `exploratory_assumption`.
 
 ## 2. Workloads
 
-The reference runner reads text traces, one memory operation per line:
+To learn whether an application needs HBF, state what one step of it holds,
+reads, writes and computes as a `Demand`; `hbfsim.run_workload` simulates that
+at real size ([guide](hbf-workloads.md#your-own-application),
+[example 9](../../examples/09_does_it_need_hbf.py)).
+
+To study behavior over time, replay a trace. The reference runner reads text
+traces, one memory operation per line:
 
 ```text
 <address> <R|W> [bytes] [kind] [phase=N] [layer=N] [compute_ns=N] [at=NS]

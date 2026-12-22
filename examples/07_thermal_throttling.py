@@ -15,10 +15,10 @@ This example issues the same burst of 4 KiB reads three times:
 1. thermal model off: the NAND array sets the bandwidth;
 2. light throttling: the stacks start at LTT behind a 70 C package boundary
    (`thermal-steady-state-start` + `thermal-boundary-70c`), so the firmware
-   paces reads to the budget that holds the node at LTT, 5.5 W per stack;
-3. severe throttling: the same boundary with a 16.5 W light budget, three
+   paces reads to the budget that holds the node at LTT, 14.7 W per stack;
+3. severe throttling: the same boundary with a 44 W light budget, three
    times what the boundary can carry, the model of a clock reduction that is
-   not enough. The thermal mass is scaled down a million-fold so the
+   not enough. The thermal mass is scaled down 30,000-fold so the
    sub-second heat-up fits into a microsecond burst (the time constant
    shrinks the same way); the stacks reach STT, assert CATTRIP, halt until
    they cool below LTT, and repeat.
@@ -27,7 +27,8 @@ This example issues the same burst of 4 KiB reads three times:
 
 The thermal parameters are derived from published measurements and stack
 geometry (docs/reference/thermal-parameters.md), not from an HBF product;
-the mechanism, not the numbers, is the point. Example 3 explains the `hbfsim.open_session` entry point used here.
+the mechanism, not the numbers, is the point. Example 3 explains the
+`hbfsim.open_session` entry point used here.
 """
 
 from __future__ import annotations
@@ -50,12 +51,12 @@ STEADY_START = "thermal-steady-state-start"
 HOT_BOUNDARY = "thermal-boundary-70c"
 
 # The light budget that holds a stack at LTT behind a 70 C boundary is
-# (85 - 70) / 2.0 - 2 = 5.5 W. Three times that keeps heating the stack. A
-# million-fold smaller thermal mass turns the 0.6 s time constant into
-# microseconds (R * C shrinks the same way), so one burst shows several
+# (85 - 70) / 0.9 - 2 = 14.7 W. Three times that keeps heating the stack. A
+# 30,000-fold smaller thermal mass turns the 0.27 s time constant into 9 us
+# (R * C shrinks the same way), so one burst shows many
 # Light -> Severe -> Light cycles instead of needing seconds of traffic.
-INSUFFICIENT_LIGHT_BUDGET_W = 16.5
-COMPRESSED_CAPACITANCE_J_PER_C = 3.0e-7
+INSUFFICIENT_LIGHT_BUDGET_W = 44.0
+COMPRESSED_CAPACITANCE_J_PER_C = 1.0e-5
 
 RUNS = (
     ("thermal off", (), {"hbf-thermal-enable": "false"}),
@@ -100,7 +101,7 @@ def read_burst(overlays, options, pages: int, out_dir: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=None, help="output directory")
-    parser.add_argument("--pages", type=int, default=16384, help="reads per burst")
+    parser.add_argument("--pages", type=int, default=65536, help="reads per burst")
     args = parser.parse_args()
     out = prepare_output_directory(args.out, "example-thermal")
 
@@ -112,7 +113,7 @@ def main() -> int:
 
     columns = ("run", "budget W", "GB/s", "paced reads", "halted reads", "CATTRIP",
                "peak C", "light us", "severe us")
-    print(f"HBF read burst under the OCP thermal modes, {SYSTEM}, {args.pages} x 4 KiB reads at t=0\n")
+    print(f"HBF read burst under the OCP thermal modes, {SYSTEM}, {args.pages:,} x 4 KiB reads at t=0\n")
     print("  ".join(f"{column:>18}" if column == "run" else f"{column:>12}" for column in columns))
     for row in rows:
         cells = []
@@ -130,7 +131,7 @@ def main() -> int:
 
     off, light, severe = rows
     print(f"\nLight throttling paces every read ({light['paced reads']:,} of {args.pages:,}) to the")
-    print(f"{light['budget W']:.0f} W per stack a 70 C boundary can carry, {off['GB/s'] / light['GB/s']:.1f}x below the array's")
+    print(f"{light['budget W']:.1f} W per stack a 70 C boundary can carry, {off['GB/s'] / light['GB/s']:.1f}x below the array's")
     print("bandwidth; the stacks sit at their 85 C ceiling for the whole burst and never reach STT.")
     print(f"A {severe['budget W']:.0f} W budget heats the stacks to STT ({severe['peak C']:.1f} C): CATTRIP goes high")
     print(f"{severe['CATTRIP']:,} times across {severe['stacks']} stacks, {severe['halted reads']:,} reads wait for a halt to lift, and")

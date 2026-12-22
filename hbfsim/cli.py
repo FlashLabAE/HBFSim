@@ -8,11 +8,13 @@ transaction receipts from ``build/hbfsim``.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
 from pathlib import Path
 import sys
-from typing import Sequence
+from typing import Mapping, Sequence
 
-from hbfsim import catalog, results, runner, workspace
+from hbfsim import catalog, limits, results, runner, workload, workspace
 from hbfsim.workspace import HbfsimError
 
 
@@ -21,6 +23,8 @@ examples:
   python3 -m hbfsim quickstart
   python3 -m hbfsim example fine-frontend
   python3 -m hbfsim list systems
+  python3 -m hbfsim limits --overlay hbfcostsim
+  python3 -m hbfsim workload moe-decode
   python3 -m hbfsim run --system 4hbm-4hbf --scenarios all-hbm,all-hbf
   python3 -m hbfsim run --overlay ocp-v070-grade3 --set hbf-read-ns=8000
   python3 -m hbfsim sweep --vary hbf-read-ns=2000,4000,8000 --scenarios all-hbf
@@ -140,14 +144,13 @@ def command_quickstart(args: argparse.Namespace) -> int:
     out = runner.prepare_output_directory(args.out, "quickstart", overwrite=args.overwrite)
     spec = runner.RunSpec(system=runner.DEFAULT_SYSTEM, scenarios=catalog.CORE_SCENARIOS)
     system = catalog.resolve("system", spec.system)
-    _echo("HBFSim quick start")
-    _echo(f"  system    {spec.system}: {catalog.describe_system(catalog.parse_config(system))}")
-    _echo("  workload  synthetic LLM-like smoke trace (weights, KV cache and scratch traffic)")
-    _echo(f"  output    {_relative(out)}\n")
     result = runner.run(spec, out_dir=out, overwrite=True)
-    operations = result.summary.get("config", {}).get("ops")
-    if operations:
-        _echo(f"Replayed {operations:,} memory operations under each placement scenario:\n")
+    trace = result.scenarios[0].raw
+    _echo(f"HBFSim quick start, writing to {_relative(out)}\n")
+    _echo("1. What flash costs: a small trace under five placements")
+    _echo(f"   system    {spec.system}: {catalog.describe_system(catalog.parse_config(system))}")
+    _echo(f"   workload  {trace['ops']:,} synthetic LLM-like accesses (weights, KV cache, scratch), "
+          f"{trace['logical_bytes'] / 1000:,.0f} KB in all\n")
     metrics = results.DEFAULT_TABLE_METRICS
     _echo(results.format_table(result.rows(), metrics=metrics))
     _print_warnings([result])
@@ -158,7 +161,12 @@ def command_quickstart(args: argparse.Namespace) -> int:
         _echo(f"  {name:<14} {catalog.SCENARIOS[name]}")
     _echo(f"\nSanity check: {result.sanity}.  Full report: {_relative(out / 'stdout.txt')}")
     _echo(f"Machine-readable summary: {_relative(result.summary_path)}")
+    _echo("\nThis trace fits in HBM many times over, so HBM wins. HBF is for data that does not fit.\n")
+    _echo("2. What its capacity buys: one step of a model that one package's HBM cannot hold\n")
+    _echo(workload.run_workload("dense-decode", out_dir=out / "workload", overwrite=True).report())
     _echo("\nNext steps:")
+    _echo("  python3 -m hbfsim workload all                        # which workloads need HBF, and which do not")
+    _echo("  python3 -m hbfsim limits                              # what bounds an HBF stack")
     _echo("  python3 -m hbfsim list systems                        # other hardware profiles")
     _echo("  python3 -m hbfsim run --overlay ocp-v070-grade3       # try a faster HBF speed grade")
     _echo("  python3 -m hbfsim sweep --vary hbf-read-ns=2000,4000,8000 --scenarios all-hbf")
@@ -178,6 +186,11 @@ def command_list(args: argparse.Namespace) -> int:
         _echo("Metrics (select with --metrics):")
         for item in results.METRICS:
             _echo(f"  {item.key:<19} {item.help}")
+        _echo()
+    if what in ("workloads", "all"):
+        _echo("Workloads (real model sizes and latency targets; run with `workload NAME`):")
+        for name, entry in workload.WORKLOADS.items():
+            _echo(f"  {name:<19} {entry.summary}")
         _echo()
     kinds = {"systems": "system", "overlays": "overlay", "policies": "policy"}
     for plural, kind in kinds.items():
@@ -244,6 +257,68 @@ def command_sweep(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
+def command_limits(args: argparse.Namespace) -> int:
+    _ensure_built(not args.no_build)
+    report = limits.bandwidth_limits(args.system, args.overlay or (), runner.parse_assignments(args.set or ()))
+    if args.format in ("json", "csv"):
+        _echo(report.table(args.format))
+        return 0
+    _echo(report.heading() + "\n")
+    _echo(report.table(args.format) + "\n")
+    _echo(report.summary())
+    return 0
+
+
+def _workload_point(args: argparse.Namespace, name: str, labels: Mapping[str, str],
+                    out: Path) -> workload.WorkloadResult:
+    """Run one workload with one value of every --vary axis applied."""
+
+    parameters = runner.parse_assignments(args.param or ())
+    options = runner.parse_assignments(args.set or ())
+    system, overlays = args.system, list(args.overlay or ())
+    for key, value in labels.items():
+        if key == "system":
+            system = value
+        elif key == "overlay":
+            overlays.append(value)
+        elif key.replace("-", "_") in {**workload.WORKLOADS[name].parameters, **workload.ASSUMPTIONS}:
+            parameters[key] = value
+        else:
+            options[key] = value
+    return workload.run_workload(
+        name, parameters, system=system, overlays=[item for item in overlays if item != "none"], options=options,
+        offloads=(*workload.OFFLOADS, *(workload.Offload(item, (item,)) for item in args.against or ())),
+        out_dir=out, overwrite=True)
+
+
+def command_workload(args: argparse.Namespace) -> int:
+    names = list(workload.WORKLOADS) if args.names == ["all"] else args.names
+    explanations = [workload.explain(name) for name in names]  # rejects a bad name before running anything
+    if args.explain:
+        _echo("\n\n".join(explanations))
+        return 0
+    _ensure_built(not args.no_build)
+    axes = runner.parse_axes(args.vary or ())
+    points = [(name, labels) for name in names for labels in (runner.sweep_grid(axes) if axes else [{}])]
+    out = runner.prepare_output_directory(args.out, "workload", overwrite=args.overwrite)
+    if len(points) == 1:
+        runs = [_workload_point(args, *points[0], out)]
+    else:
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            runs = list(pool.map(lambda index: _workload_point(
+                args, *points[index], out / f"{index:03d}-{points[index][0]}"), range(len(points))))
+    if args.format == "json":
+        _echo(json.dumps([{**({"varied": labels} if labels else {}), **run.as_dict()}
+                          for (_, labels), run in zip(points, runs)], indent=2))
+    elif args.format == "text" and len(runs) == 1:
+        _echo(runs[0].report())
+        _echo(f"\nMachine-readable result: {_relative(out / 'result.json')}")
+    else:
+        rows = [{"workload": name, **labels, **run.row()} for (name, labels), run in zip(points, runs)]
+        _echo(results.format_table(rows, metrics=(), left=2 + len(axes), style=args.format))
+    return 0
+
+
 def command_show(args: argparse.Namespace) -> int:
     runs = []
     for path in args.paths:
@@ -282,18 +357,23 @@ def _add_output_options(parser: argparse.ArgumentParser, *, with_out: bool = Tru
                         help="comma-separated metric keys, or 'all' (see `list metrics`)")
 
 
-def _add_run_options(parser: argparse.ArgumentParser) -> None:
-    group = parser.add_argument_group("what to simulate")
-    group.add_argument("--system", default=runner.DEFAULT_SYSTEM,
-                       help=f"system profile name or .cfg path (default: {runner.DEFAULT_SYSTEM})")
+def _add_hardware_options(group: argparse._ArgumentGroup,
+                          system: str = runner.DEFAULT_SYSTEM) -> None:
+    group.add_argument("--system", default=system,
+                       help=f"system profile name or .cfg path (default: {system})")
     group.add_argument("--overlay", action="append", metavar="NAME",
                        help="overlay applied after the system; repeatable, applied in order")
+    group.add_argument("--set", action="append", metavar="KEY=VALUE",
+                       help="override any config key, e.g. --set hbf-read-ns=8000; repeatable")
+
+
+def _add_run_options(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group("what to simulate")
+    _add_hardware_options(group)
     group.add_argument("--policy", default="auto",
                        help="reference-policy profile: 'auto' (paired with the system), 'none', or a name")
     group.add_argument("--scenarios", default=None,
                        help="comma-separated scenario names, 'core' (default) or 'all'")
-    group.add_argument("--set", action="append", metavar="KEY=VALUE",
-                       help="override any config key, e.g. --set hbf-read-ns=8000; repeatable")
     workload = parser.add_argument_group("workload")
     workload.add_argument("--trace", type=Path, default=None,
                           help="address trace file (default: generate the synthetic smoke trace)")
@@ -326,7 +406,8 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--jobs", "-j", type=int, default=None, help="parallel compile jobs")
     build.set_defaults(handler=command_build)
 
-    quickstart = commands.add_parser("quickstart", help="build if needed and run a first comparison")
+    quickstart = commands.add_parser(
+        "quickstart", help="build if needed, compare placements, then test a real-size workload")
     quickstart.add_argument("--out", type=Path, default=None, help="output directory")
     quickstart.add_argument("--overwrite", action="store_true",
                             help="allow writing into a non-empty --out directory")
@@ -343,10 +424,52 @@ def build_parser() -> argparse.ArgumentParser:
     fine.add_argument("--no-build", action="store_true", help="fail instead of building")
     fine.set_defaults(handler=command_fine_example)
 
-    listing = commands.add_parser("list", help="list systems, overlays, policies, scenarios or metrics")
+    listing = commands.add_parser(
+        "list", help="list systems, overlays, policies, workloads, scenarios or metrics")
     listing.add_argument("what", nargs="?", default="all",
-                         choices=("systems", "overlays", "policies", "scenarios", "metrics", "all"))
+                         choices=("systems", "overlays", "policies", "workloads", "scenarios", "metrics", "all"))
     listing.set_defaults(handler=command_list)
+
+    ceiling = commands.add_parser(
+        "limits", help="show what bounds HBF bandwidth in a configuration, without simulating",
+        description=(
+            "Print the per-stack bandwidth ceiling of every HBF resource, which one binds, and what "
+            "the cooling must do to sustain it."
+        ),
+    )
+    _add_hardware_options(ceiling.add_argument_group("configuration"), limits.DEFAULT_SYSTEM)
+    ceiling.add_argument("--format", choices=("text", "markdown", "csv", "json"), default="text",
+                         help="table style (default: text)")
+    ceiling.add_argument("--no-build", action="store_true", help="fail instead of building")
+    ceiling.set_defaults(handler=command_limits)
+
+    demand = commands.add_parser(
+        "workload", help="ask whether a real workload needs HBF",
+        description=(
+            "Simulate one step of a workload at real model size on an HBF package, on eight HBM stacks with "
+            "each offload tier, and on all-HBM, then say whether HBF serves it and whether anything else would."
+        ),
+    )
+    demand.add_argument("names", nargs="+", metavar="NAME", help="workload names (see `list workloads`), or 'all'")
+    demand.add_argument("--explain", action="store_true",
+                        help="print the parameters, sources and assumptions instead of running")
+    demand.add_argument("--param", action="append", metavar="KEY=VALUE",
+                        help="change a workload parameter or assumption, e.g. --param batch=32; repeatable")
+    demand.add_argument("--vary", action="append", metavar="KEY=V1,V2,...",
+                        help="run once per value of a parameter, assumption or config key, or of "
+                             "system=... or overlay=...; repeat for a grid")
+    _add_hardware_options(demand.add_argument_group("HBF package"), workload.DEFAULT_SYSTEM)
+    demand.add_argument("--against", action="append", metavar="OVERLAY",
+                        help="also compare with this external-backing overlay behind eight HBM stacks; repeatable")
+    demand.add_argument("--out", type=Path, default=None,
+                        help="output directory (default: a fresh out/workload-<time>/)")
+    demand.add_argument("--overwrite", action="store_true",
+                        help="allow writing into a non-empty --out directory")
+    demand.add_argument("--format", choices=("text", "markdown", "csv", "json"), default="text",
+                        help="output style (default: text)")
+    demand.add_argument("--jobs", "-j", type=int, default=3, help="workloads to run in parallel (default: 3)")
+    demand.add_argument("--no-build", action="store_true", help="fail instead of building")
+    demand.set_defaults(handler=command_workload)
 
     run = commands.add_parser(
         "run", help="run scenarios on one configuration",

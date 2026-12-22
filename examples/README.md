@@ -1,7 +1,7 @@
 # Examples
 
 > Status: Current
-> Last reviewed: 2026-10-17
+> Last reviewed: 2026-12-22
 
 Small, self-contained scripts that each answer one question about an HBM +
 HBF memory system. They need only a built simulator (`python3 -m hbfsim
@@ -23,6 +23,7 @@ python3 examples/01_first_comparison.py
 | [`06_capacity_tier_media.py`](06_capacity_tier_media.py) | How does HBF compare with host DRAM, CXL memory, LPDDR or SSDs as the tier behind HBM? | compare external backing devices |
 | [`07_thermal_throttling.py`](07_thermal_throttling.py) | What happens when an HBF stack hits its thermal limits? | enable the OCP thermal modes (light pacing, severe halt with CATTRIP) and read the thermal telemetry |
 | [`08_fine_trace_frontend.py`](08_fine_trace_frontend.py) | How do I submit fine-grained reads with an explicit frontend profile? | run `open_fine_session` and inspect configuration/session receipts |
+| [`09_does_it_need_hbf.py`](09_does_it_need_hbf.py) | Does *my* application need HBF? | state what one step holds, reads and computes, and get a verdict at real size |
 
 Example 8 is also available as `python3 -m hbfsim example fine-frontend`; its
 script delegates to the same CLI implementation.
@@ -33,9 +34,11 @@ from anywhere.
 
 ## From example to study
 
-The examples use small synthetic workloads so they finish in seconds. Before
+Examples 1 to 8 use small synthetic workloads so they finish in seconds. Before
 drawing conclusions:
 
+- check that HBF pays off at real size, as example 9 and the
+  [workload catalog](../docs/guides/hbf-workloads.md) do;
 - replace the synthetic trace with a real one (example 4) or with LLM-serving
   traffic from [ServeLoop](../docs/guides/serveloop.md);
 - read the simulator's warnings — they flag, for example, an arrival rate

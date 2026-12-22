@@ -3,7 +3,7 @@
     "name": "hbfsim.parameter-provenance",
     "version": 4
   },
-  "as_of": "2026-10-23",
+  "as_of": "2026-12-22",
   "evidence_grades": {
     "vendor_published": "Directly stated by a primary vendor source.",
     "literature_derived": "Derived from a public design or paper; not a measured HBF product specification.",
@@ -156,7 +156,35 @@
       "publisher": "arXiv 2608.11668",
       "date": "2026-08",
       "url": "https://arxiv.org/abs/2608.11668",
-      "used_for": "a near-tier-first (HBM-cache) hierarchy hands HBF a write-heavy stream (HBF write/read 1.14-4.90x over four traces); its 3D-ICE 16-Hi TLC stack reaches an 80 C limit at 202 GB/s and 53.7 W"
+      "used_for": "a near-tier-first (HBM-cache) hierarchy hands HBF a write-heavy stream (HBF write/read 1.14-4.90x over four traces); its 3D-ICE stack reaches 85 C at 283.5 GB/s and 65.5 W (version 5; the coolant temperature is not stated)"
+    },
+    "hbfcostsim_arxiv_2612_03685": {
+      "title": "Is High-Bandwidth Flash Cost-Effective? A Cross-Layer Analysis of When and Where It Pays Off in LLM Serving",
+      "publisher": "arXiv 2612.03685",
+      "date": "2026-12",
+      "url": "https://arxiv.org/abs/2612.03685",
+      "used_for": "Table I: a 16-die stack of 48 planes per die at 2 us, 1.5 TB/s, 1e5 P/E cycles and read disturb after 1e6 senses per block; a host offload tier of 1.5 TB and 1.2 TB/s of LPDDR5X per two GPUs"
+    },
+    "flint_arxiv_2608_25062": {
+      "title": "FLINT: Efficiently Leveraging High Bandwidth Flash for Capacity-Scalable LLM Inference Acceleration",
+      "publisher": "arXiv 2608.25062",
+      "date": "2026-08",
+      "url": "https://arxiv.org/abs/2608.25062",
+      "used_for": "Table 2: a 16-die SLC stack of 32 planes per die at 2 us, 1 TB/s; 1e5 P/E cycles, 1e6 senses per block, 20 pJ/bit HBF reads and a compute utilization of 0.5"
+    },
+    "nvidia_vera_cpu": {
+      "title": "NVIDIA Vera CPU",
+      "publisher": "NVIDIA",
+      "date": "2026",
+      "url": "https://www.nvidia.com/en-us/data-center/vera-cpu/",
+      "used_for": "up to 1.5 TB of LPDDR5X at 1.2 TB/s and 1.8 TB/s of bidirectional NVLink-C2C"
+    },
+    "nvidia_vera_rubin_nvl72": {
+      "title": "NVIDIA Vera Rubin NVL72",
+      "publisher": "NVIDIA",
+      "date": "2026",
+      "url": "https://www.nvidia.com/en-us/data-center/vera-rubin-nvl72/",
+      "used_for": "two Rubin GPUs per Vera CPU, 288 GB of HBM4 at 19.2 TB/s and 17.5 dense FP8 PFLOPS per GPU"
     },
     "supermicro_gb200_nvl72_datasheet": {
       "title": "Supermicro NVIDIA GB200 NVL72 SuperCluster Datasheet (liquid-cooling envelope: maximum liquid inlet 45 C, maximum liquid return 65 C)",
@@ -593,11 +621,11 @@
       "config_keys": [
         "hbf-mapping-compute-workers"
       ],
-      "profile_value": "0 = legacy one per stack; fine frontend 64 total",
+      "profile_value": "8 per stack in the system profiles (16-64 total); 0 = one per stack, the library default, kept by sglang-small, endurance-regime-scaled and former-default-stack; fine frontend 64 total",
       "unit": "workers (total)",
       "grade": "exploratory_assumption",
       "source": null,
-      "notes": "Total mapping-control compute workers, separate from the metadata-memory port. Not a product parameter; vary it as a stated assumption. Partitioned pools (device-local mapping or unshared host workers) must divide evenly across stacks. OCP does not specify host mapping workers or the HbfHostConfig mapping_control_compute_ns=5 ns lookup cost; both are nominal simulator assumptions, not standard timing values."
+      "notes": "Total mapping-control compute workers, separate from the metadata-memory port. Not a product parameter; vary it as a stated assumption. One worker looks up 819 GB/s of 4 KiB pages at 5 ns each, less than the 1,049 GB/s array of the default stack, so the profiles give every stack eight and the 1 ns metadata port allows 4,096 GB/s. Partitioned pools (device-local mapping or unshared host workers) must divide evenly across stacks. OCP does not specify host mapping workers or the HbfHostConfig mapping_control_compute_ns=5 ns lookup cost; both are nominal simulator assumptions, not standard timing values."
     },
     {
       "config_keys": [
@@ -651,9 +679,11 @@
         "cylon_fast26_cxlssd",
         "moatlab_cylon_artifact",
         "dana_a100_offload_2026_08_29",
-        "h200_nvl_host_link_2026_09_23"
+        "h200_nvl_host_link_2026_09_23",
+        "nvidia_vera_cpu",
+        "nvidia_vera_rubin_nvl72"
       ],
-      "notes": "The cxl-ssd media latency and geometry points are the Cylon artifact's FEMU defaults, not measurements of a shipping CXL-SSD; its 2 TiB capacity is an exploratory flash-class assumption (Cylon's emulated capacity is host-DRAM-bound and anchors nothing), and the derived aggregate media bandwidth assumes fully pipelined LUNs with no GC, plane, or cache effects. HotInfra anchors only the on-package LPDDR capacity/read-bandwidth/latency point; generic host DRAM, CXL, and NVMe values remain reproducible sensitivities rather than product claims. The DANA overlays are a narrow L4 calibration for gpu-51 physical GPU 2's A100 CUDA-pinned-host path and compute-local XFS/LVM/md/NVMe stack with one visible Intel NVMe leaf. Jobs 188541/188542 are fit inputs and untouched job 188543 is the independent 16 MiB QD1/QD8 holdout. All predictions replay the compiled range/segment/queue mechanism. The holdout median absolute throughput/p50 errors are 1.337%/2.988%, maxima are 8.833%/14.569%, and saturated-read QD8 maxima are 1.153%/1.543%; the workload-applicability gate passes. The effective queue counts are selected from fit-run QD8/QD1 scaling and model observed caller-range concurrency; they are not literal NVMe submission-queue counts. Other sizes, capacity, portability, and unqualified hardware or paper-performance claims remain outside scope. The h200-nvl-host-dram-timing overlay applies the same fit to three pooled H200 NVL PCIe Gen5 runs without a held-out run; it is a measured timing envelope for that platform, not an L4 calibration."
+      "notes": "The cxl-ssd media latency and geometry points are the Cylon artifact's FEMU defaults, not measurements of a shipping CXL-SSD; its 2 TiB capacity is an exploratory flash-class assumption (Cylon's emulated capacity is host-DRAM-bound and anchors nothing), and the derived aggregate media bandwidth assumes fully pipelined LUNs with no GC, plane, or cache effects. HotInfra anchors only the on-package LPDDR capacity/read-bandwidth/latency point; generic host DRAM, CXL, and NVMe values remain reproducible sensitivities rather than product claims. The DANA overlays are a narrow L4 calibration for gpu-51 physical GPU 2's A100 CUDA-pinned-host path and compute-local XFS/LVM/md/NVMe stack with one visible Intel NVMe leaf. Jobs 188541/188542 are fit inputs and untouched job 188543 is the independent 16 MiB QD1/QD8 holdout. All predictions replay the compiled range/segment/queue mechanism. The holdout median absolute throughput/p50 errors are 1.337%/2.988%, maxima are 8.833%/14.569%, and saturated-read QD8 maxima are 1.153%/1.543%; the workload-applicability gate passes. The effective queue counts are selected from fit-run QD8/QD1 scaling and model observed caller-range concurrency; they are not literal NVMe submission-queue counts. Other sizes, capacity, portability, and unqualified hardware or paper-performance claims remain outside scope. The h200-nvl-host-dram-timing overlay applies the same fit to three pooled H200 NVL PCIe Gen5 runs without a held-out run; it is a measured timing envelope for that platform, not an L4 calibration. The host-lpddr5x-c2c overlay gives one GPU half of a Vera CPU's published LPDDR5X capacity and bandwidth and the whole published NVLink-C2C rate per direction; its latency and queue fields are the exploratory host-dram values."
     },
     {
       "config_keys": [
@@ -696,16 +726,22 @@
         "hbf-stacks",
         "hbf-channels",
         "hbf-dies-per-channel",
+        "hbf-channels-per-die",
         "hbf-planes-per-die",
         "hbf-blocks-per-plane",
         "hbf-capacity-ratio",
         "hbf-pages-per-block"
       ],
-      "profile_value": "default per stack: 16 channels x 1 die x 16 banks x 2048 blocks x 256 pages = 512 GiB",
+      "profile_value": "default per stack: 16 channels x 4 dies x 16 banks x 512 blocks x 256 pages = 1,024 banks and 512 GiB on 16 dies (each die serves 4 channels, derived by hbf-channels-per-die=0); miniquick 50 blocks; server profiles size blocks from hbf-capacity-ratio; the design-points overlays have 512-768 banks, former-default-stack 256",
       "unit": "mixed; values name their units",
       "grade": "exploratory_assumption",
-      "notes": "The p16 Table3 example is 512GiB/16dies/16banks per channel. One die per channel, block geometry and topology capacity are explicit product/composition choices within grade limits. Miniquick scales block count to 50GiB, not a shipping SKU.",
-      "source": "ocp_hbf_v070"
+      "notes": "The specification works two organizations: Table 3 (p16) has 512GiB/16dies/16banks per channel, and the address map (pp22-23) has 16 banks per die and 4 dies per channel. The profiles take the second, because 256 banks would have to sense a page in 0.68 us to fill the grade-2 interface and 1,024 in 2.7 us; until December 2026 they took the first, which former-default-stack restores. hbf-dies-per-channel counts the dies a channel reaches and hbf-channels-per-die the channels one die serves, so a stack holds channels x dies-per-channel / channels-per-die dies. The specification does not say which channels a die serves; sharing a die across channels is this project's reading. Block geometry and topology capacity are explicit product/composition choices within grade limits. Miniquick scales block count to 50GiB, not a shipping SKU. The HBFCostSim, FLINT and FlashAccel points follow those papers' tables.",
+      "sources": [
+        "ocp_hbf_v070",
+        "hbfcostsim_arxiv_2612_03685",
+        "flint_arxiv_2608_25062",
+        "flashaccel_arxiv_2607_10186"
+      ]
     },
     {
       "config_keys": [
@@ -919,30 +955,45 @@
     {
       "config_keys": [
         "hbf-thermal-resistance-c-per-w",
-        "hbf-thermal-capacitance-j-per-c"
+        "hbm-thermal-resistance-c-per-w"
       ],
-      "profile_value": "2.0 C/W junction-to-boundary; 0.3 J/C per stack (time constant 0.6 s)",
-      "unit": "C/W, J/C",
-      "grade": "literature_derived",
+      "profile_value": "0.9 C/W junction-to-boundary for both stack types; 2.0 in former-default-stack",
+      "unit": "C/W",
+      "grade": "exploratory_assumption",
       "sensitivity": {
         "resistance": [
-          1.0,
-          2.0,
-          3.0
-        ],
+          0.6,
+          0.9,
+          1.3,
+          2.0
+        ]
+      },
+      "notes": "No package that holds HBF has a published value, so it is the most that keeps the HBM4 stack beside it below 95 C on 45 C coolant at its rated 1,925 GB/s (55.4 W): 0.9 C/W, used for both stack types because they share footprint, height and cold plate. An assumption about the package, not a measurement. Two 3D-ICE package models that contain HBF fall around it: SlugLab's 8-high stack peaks at 79.8 C from a 30 C start at 37.3 W (at most 1.3 C/W), and \"HBF Sucks?\" version 5 reaches 85 C at 65.5 W (0.6 C/W on 45 C coolant, 1.0 on 20 C). Reviews of the stack alone point higher: hybrid-bonded HBM stacks show about 1.5-2.0 C/W junction-to-case and micro-bump 3D DRAM cubes about 3 C/W (MDPI Eng 2025 review), plus 0.2-0.5 C/W of TIM, lid and cold plate. The profiles took 2.0 from them until December 2026 (former-default-stack), behind which their own HBM4 stacks passed 95 C above about 810 GB/s without being slowed. Derivation: docs/reference/thermal-parameters.md.",
+      "sources": [
+        "mdpi_eng_2025_chiplet_thermal_review",
+        "mdpi_electronics_2025_hbm_hybrid_bonding_thermal_review",
+        "skhynix_iedm_2023_memory_packaging",
+        "sluglab_hbfsim_arxiv_2609_09800",
+        "arxiv_hbf_sucks_2026"
+      ]
+    },
+    {
+      "config_keys": [
+        "hbf-thermal-capacitance-j-per-c"
+      ],
+      "profile_value": "0.3 J/C per stack (time constant 0.27 s with 0.9 C/W)",
+      "unit": "J/C",
+      "grade": "literature_derived",
+      "sensitivity": {
         "capacitance": [
           0.15,
           0.3,
           3.0
         ]
       },
-      "notes": "Resistance: hybrid-bonded HBM stacks show about 1.5-2.0 C/W junction-to-case and micro-bump 3D DRAM cubes about 3 C/W (MDPI Eng 2025 review); the lumped node sees the coolant-side boundary, so 0.2-0.5 C/W of TIM, lid and cold plate are added, and 2.0 C/W sits inside the resulting 1.7-2.5 C/W band (the 2026-09 value, 2.5, was its upper end). The SlugLab 3D-ICE package needs 105.9 W of HBF power to reach 105 C, an effective stack-to-sink resistance well under 1 C/W, which bounds the sensitivity from below. Capacitance from geometry: 16 core dies (Sandisk 16-die stacking; OCP grade 2 allows 16 dies) of about 1.1 cm2 at the roughly 40 um per-layer pitch that the 775 um HBM4 height budget leaves a 16-high stack, 0.074 cm3 of silicon at 1.63 J/(cm3 K) = 0.12 J/C, plus a 100 um base die (0.018 J/C) and the mold, underfill and the stack's share of lid and TIM: 0.2-0.4 J/C, 0.3 J/C chosen. The 2026-09 value, 3.0 J/C, corresponded to about a cubic centimetre of copper per stack and gave a 7.5 s time constant; the geometric value gives 0.6 s, so a stack reaches its thermal steady state within a few seconds of traffic.",
+      "notes": "16 core dies (Sandisk 16-die stacking; OCP grade 2 allows 16 dies) of about 1.1 cm2 at the roughly 40 um per-layer pitch that the 775 um HBM4 height budget leaves a 16-high stack, 0.074 cm3 of silicon at 1.63 J/(cm3 K) = 0.12 J/C, plus a 100 um base die (0.018 J/C) and the mold, underfill and the stack's share of lid and TIM: 0.2-0.4 J/C, 0.3 J/C chosen. The 2026-09 value, 3.0 J/C, corresponded to about a cubic centimetre of copper per stack; the geometric value gives a 0.27 s time constant, so a stack reaches its thermal steady state after about a second of traffic.",
       "sources": [
-        "mdpi_eng_2025_chiplet_thermal_review",
-        "mdpi_electronics_2025_hbm_hybrid_bonding_thermal_review",
-        "skhynix_iedm_2023_memory_packaging",
         "jedec_hbm4_package_height_reports_2025",
-        "sluglab_hbfsim_arxiv_2609_09800",
         "sandisk_hbf_fact_sheet_2025"
       ]
     },
@@ -963,7 +1014,7 @@
           75
         ]
       },
-      "notes": "The node decays toward ambient + neighbor heat + static power x resistance. 45 C is the ASHRAE W45 facility-water supply limit, the coolant-side reference of a liquid-cooled package. The neighbor-heat term is the experiment variable for package coupling: a data-center GPU package is qualified at 87 C (GPU) and 95 C (HBM), measured H100 dies run at 41-50 C on 20 C chilled water and 54-72 C on air, and a coupled 3D-ICE package puts the HBF layer next to the interposer within 2 C of the compute die while the top layer stays near the sink; 0 C models an isolated stack and the overlays raise the boundary toward those neighbors. The controller rejects an idle steady state (boundary + static x R) at or above RTT, which caps the boundary below 76 C with the shipped values. Static power stays an assumption: NAND standby is negligible (ISB2 10 uA typ per die), the Base-die PHY, ECC and controller are unpublished; SlugLab assumes 5 W idle.",
+      "notes": "The node decays toward ambient + neighbor heat + static power x resistance. 45 C is the ASHRAE W45 facility-water supply limit, the coolant-side reference of a liquid-cooled package. The neighbor-heat term is the experiment variable for package coupling: a data-center GPU package is qualified at 87 C (GPU) and 95 C (HBM), measured H100 dies run at 41-50 C on 20 C chilled water and 54-72 C on air, and a coupled 3D-ICE package puts the HBF layer next to the interposer within 2 C of the compute die while the top layer stays near the sink; 0 C models an isolated stack and the overlays raise the boundary toward those neighbors. The controller rejects an idle steady state (boundary + static x R) at or above RTT, which caps the boundary below 78.2 C with the shipped values. Static power stays an assumption: NAND standby is negligible (ISB2 10 uA typ per die), the Base-die PHY, ECC and controller are unpublished; SlugLab assumes 5 W idle.",
       "sources": [
         "dcx_45c_warm_water_cdu_2026",
         "nvidia_h100_pcie_product_brief",
@@ -982,10 +1033,10 @@
         "hbf-thermal-throttle-power-w",
         "hbf-thermal-start-state"
       ],
-      "profile_value": "enabled in the shared system profiles, disabled by library default; LTT 85 C, RTT 80 C, STT 95 C, shutdown 105 C; light budget derived (0); idle start state",
+      "profile_value": "enabled in every system profile, disabled by library default; LTT 85 C, RTT 80 C, STT 95 C, shutdown 105 C; light budget derived (0); idle start state",
       "unit": "mixed; values name their units",
       "grade": "exploratory_assumption",
-      "notes": "Lumped RC node per stack driving the OCP section 9.2 modes: Normal, Light (pacing at the light budget), Severe (CATTRIP, halted host commands until the node cools below LTT) and fail-closed Shutdown. OCP p106-108 (section 9.2, Table 34, Figure 36) define the four modes and the RTT/LTT/STT registers at MMIO 0x150 (60 C + n * 0.5 C, 60..123.5 C); the engine rejects thresholds off that grid or out of the RTT < LTT < STT < shutdown order. The standard leaves the thresholds to the implementation: 85/80 C are study choices in the range of the NVIDIA H100 qualification temperatures (GPU 87 C, HBM 95 C); the 95 C STT is a study choice between LTT and the section 9.1 105 C junction maximum, which the model uses as its shutdown point because the standard names no shutdown register. Light throttling paces media admission at the light budget (derived LTT-equilibrium budget by default, (LTT - boundary) / R - static: 18 W per stack at a 45 C boundary, 5.5 W at 70 C; an explicit budget above it models an insufficient clock reduction that reaches STT). Severe throttling asserts CATTRIP, completes accepted commands and backpressures every later host command until the node cools below LTT, the Figure 36 cool-down exit; TMON.CES stays set. Shutdown fails the simulation closed with the stack, time and temperature. Register access, IEEE 1500 sensor encoding, maintenance-only commands during the halt, error-code 0x9 completions and link-error signalling are not modeled; nothing here claims thermal compliance.",
+      "notes": "Lumped RC node per stack driving the OCP section 9.2 modes: Normal, Light (pacing at the light budget), Severe (CATTRIP, halted host commands until the node cools below LTT) and fail-closed Shutdown. OCP p106-108 (section 9.2, Table 34, Figure 36) define the four modes and the RTT/LTT/STT registers at MMIO 0x150 (60 C + n * 0.5 C, 60..123.5 C); the engine rejects thresholds off that grid or out of the RTT < LTT < STT < shutdown order. The standard leaves the thresholds to the implementation: 85/80 C are study choices in the range of the NVIDIA H100 qualification temperatures (GPU 87 C, HBM 95 C); the 95 C STT is a study choice between LTT and the section 9.1 105 C junction maximum, which the model uses as its shutdown point because the standard names no shutdown register. Light throttling paces media admission at the light budget (derived LTT-equilibrium budget by default, (LTT - boundary) / R - static: 42.4 W per stack at a 45 C boundary, 14.7 W at 70 C; an explicit budget above it models an insufficient clock reduction that reaches STT). Severe throttling asserts CATTRIP, completes accepted commands and backpressures every later host command until the node cools below LTT, the Figure 36 cool-down exit; TMON.CES stays set. Shutdown fails the simulation closed with the stack, time and temperature. Register access, IEEE 1500 sensor encoding, maintenance-only commands during the halt, error-code 0x9 completions and link-error signalling are not modeled; nothing here claims thermal compliance.",
       "sources": [
         "ocp_hbf_v070",
         "nvidia_h100_pcie_product_brief"
@@ -995,7 +1046,6 @@
       "config_keys": [
         "hbm-thermal-enable",
         "hbm-thermal-ambient-c",
-        "hbm-thermal-resistance-c-per-w",
         "hbm-thermal-capacitance-j-per-c",
         "hbm-thermal-static-power-w",
         "hbm-thermal-read-energy-pj-per-bit",
@@ -1003,13 +1053,12 @@
         "hbm-thermal-refresh-double-c",
         "hbm-thermal-limit-c"
       ],
-      "profile_value": "enabled; ambient 45 C; 2.0 C/W; 0.25 J/C; static 3 W; read and write 3.4 pJ per payload bit; refresh doubling reported above 85 C, limit 95 C",
+      "profile_value": "enabled; ambient 45 C; 0.25 J/C; static 3 W; read and write 3.4 pJ per payload bit; refresh doubling reported above 85 C, limit 95 C",
       "unit": "mixed; values name their units",
       "grade": "literature_derived",
       "sources": [
         "nvidia_hpca2017_energy_efficient_dram_gpus",
         "skhynix_iedm_2023_memory_packaging",
-        "mdpi_eng_2025_chiplet_thermal_review",
         "jedec_hbm4_package_height_reports_2025",
         "nvidia_h100_pcie_product_brief",
         "sluglab_hbfsim_arxiv_2609_09800"
@@ -1019,11 +1068,6 @@
           2.7,
           3.4,
           4.3
-        ],
-        "resistance": [
-          1.0,
-          2.0,
-          3.0
         ],
         "capacitance": [
           0.12,
@@ -1036,7 +1080,7 @@
           5.0
         ]
       },
-      "notes": "One lumped RC node per HBM stack fed by the bytes the device serves: 3.4 pJ/bit is the SK hynix figure for HBM3E (HBM2E 4.3 pJ/bit, 20% lower for HBM3E; IEDM 2023), which the NVIDIA HPCA 2017 split (1.48 pJ/b column, 2.85 pJ/b data path of which 0.54 pJ/b I/O at 50% toggle) shows is dissipated almost entirely inside the stack and shared by reads and writes. Resistance and capacitance follow the HBF stack derivation (hybrid-bonded junction-to-case 1.5-2.0 C/W plus TIM and cold plate; 12-high DRAM silicon, base die and mold within the 775 um height budget). Static power is the Base-die PHY, logic and refresh, unpublished; SlugLab assumes 5 W idle for a stack. The node never changes HBM timing: 85 C (DRAM refresh doubling) and 95 C (NVIDIA HBM qualification temperature) are reported as time above threshold. Disabled by library default, enabled in the shared profiles as telemetry and as the heat source the package model couples to HBF."
+      "notes": "One lumped RC node per HBM stack fed by the bytes the device serves: 3.4 pJ/bit is the SK hynix figure for HBM3E (HBM2E 4.3 pJ/bit, 20% lower for HBM3E; IEDM 2023), which the NVIDIA HPCA 2017 split (1.48 pJ/b column, 2.85 pJ/b data path of which 0.54 pJ/b I/O at 50% toggle) shows is dissipated almost entirely inside the stack and shared by reads and writes. Capacitance follows the HBF stack derivation (12-high DRAM silicon, base die and mold within the 775 um height budget). Static power is the Base-die PHY, logic and refresh, unpublished; SlugLab assumes 5 W idle for a stack. The node never changes HBM timing: 85 C (DRAM refresh doubling) and 95 C (NVIDIA HBM qualification temperature) are reported as time above threshold. Disabled by library default, enabled in the shared profiles as telemetry and as the heat source the package model couples to HBF."
     },
     {
       "config_keys": [

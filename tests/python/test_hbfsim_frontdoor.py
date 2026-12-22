@@ -236,8 +236,12 @@ class EndToEndTest(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 status = cli.main(argv)
             self.assertEqual(status, 0, (argv, output.getvalue()))
-        self.assertIn("Sanity check: PASS", self.cli_output(
-            ["quickstart", "--no-build", "--out", str(self.directory / "qs2")]))
+        # The small trace shows what flash costs; the real-size step, what its capacity buys.
+        text = self.cli_output(["quickstart", "--no-build", "--out", str(self.directory / "qs2")])
+        self.assertIn("Sanity check: PASS", text)
+        self.assertIn("verdict: needs HBF", text)
+        self.assertEqual(json.loads((self.directory / "qs2/workload/result.json").read_text())["workload"],
+                         "dense-decode")
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):
             self.assertEqual(cli.main(["run", "--system", "no-such-system"]), 2)
@@ -293,7 +297,7 @@ class EndToEndTest(unittest.TestCase):
                 front = receipt["resolved_system"]["frontend"]
                 self.assertTrue(front["hbf-write-buffer-shared-hbm"])
                 self.assertEqual(front["hbf-mapping-compute-workers"], 64)
-                self.assertEqual(front["hbf-read-mshr-entries-per-stack"], 0 if name == "sharing-only" else 4608)
+                self.assertEqual(front["hbf-read-mshr-entries-per-stack"], 0 if name == "sharing-only" else 6144)
                 self.assertEqual(front["hbf-ingress-buffer-tags"], name == "fine-v1")
         # Explicit geometry is applied before native auto, and explicit entries win.
         out = self.directory / "geometry"
@@ -301,17 +305,17 @@ class EndToEndTest(unittest.TestCase):
         session_config("4hbm-4hbf", options={"hbf-planes-per-die": 8,
                       "hbf-page-read-queue-depth-per-stack": 2048}, out_dir=out, frontend="fine-v1")
         receipt = json.loads((out / "frontend-receipt.json").read_text())
-        self.assertEqual(receipt["resolved_system"]["frontend"]["hbf-read-mshr-entries-per-stack"], 2304)
+        self.assertEqual(receipt["resolved_system"]["frontend"]["hbf-read-mshr-entries-per-stack"], 3072)
         overlay = self.directory / "user.cfg"
         overlay.write_text("hbf-read-mshr-check-ns=0.25\n")
         out = self.directory / "override"
         out.mkdir()
         session_config("4hbm-4hbf", [overlay], {"hbf-read-mshr-check-ns": 0.5,
-                       "hbf-read-mshr-entries-per-stack": 5000}, out_dir=out, frontend="fine-v1")
+                       "hbf-read-mshr-entries-per-stack": 7000}, out_dir=out, frontend="fine-v1")
         receipt = json.loads((out / "frontend-receipt.json").read_text())
         self.assertEqual(receipt["classification"], "custom-derived")
         self.assertEqual(receipt["resolved_system"]["frontend"]["hbf-read-mshr-check-ns"], 0.5)
-        self.assertEqual(receipt["resolved_system"]["frontend"]["hbf-read-mshr-entries-per-stack"], 5000)
+        self.assertEqual(receipt["resolved_system"]["frontend"]["hbf-read-mshr-entries-per-stack"], 7000)
 
     def test_disabled_frontend_remains_a_valid_custom_profile(self) -> None:
         from hbfsim.session import session_config

@@ -1,5 +1,7 @@
 #include "host/hbf_controller.hpp"
 
+#include "host/hbf_bandwidth_limits.hpp"
+
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -48,6 +50,16 @@ std::uint64_t checked_ceil_div(
         throw std::runtime_error(std::string(name) + " has zero denominator");
     }
     return numerator == 0 ? 0 : 1 + (numerator - 1) / denominator;
+}
+
+// Accepted gap between a duration accumulated one operation at a time and its
+// exact product. Every addition rounds by at most half an ulp of the running
+// sum, so the gap grows with the operation count: a fixed relative tolerance
+// rejects a long run whose per-operation time has no exact binary value.
+double accumulated_work_tolerance(double expected_ns, std::uint64_t operations) {
+    const double rounding = static_cast<double>(operations) *
+        std::numeric_limits<double>::epsilon();
+    return std::max(1e-9, std::abs(expected_ns) * std::max(1e-12, rounding));
 }
 
 // Stable controller-side address scrambler. AI tensor/KV layouts commonly
@@ -9530,12 +9542,7 @@ void HbfController::thermal_reset_stack(ThermalStackState& stack) const {
 
 double HbfController::thermal_light_budget_w(
     double boundary_c, double resistance_c_per_w) const {
-    if (config_.device.thermal_throttle_power_w > 0.0) {
-        return config_.device.thermal_throttle_power_w;
-    }
-    const double derived = (config_.device.thermal_throttle_c - boundary_c) / resistance_c_per_w -
-        config_.device.thermal_static_power_w;
-    return std::max(derived, config_.device.thermal_minimum_light_budget_w);
+    return host::thermal_light_budget_w(config_.device, boundary_c, resistance_c_per_w);
 }
 
 double HbfController::thermal_temperature(std::size_t stack, double at_ns) const {
@@ -10618,7 +10625,7 @@ void HbfController::refresh_mapping_issue_stats() const {
     double compute_work = 0;
     for (const auto& worker : mapping_compute_workers_) compute_work += worker.reserved_work_ns;
     if (std::abs(compute_work - stats_.mapping_compute_work_ns) >
-        std::max(1e-9, std::abs(compute_work) * 1e-12))
+        accumulated_work_tolerance(compute_work, stats_.mapping_compute_ops))
         throw std::runtime_error("mapping compute work accounting diverged");
     stats_.write_buffer_dram_issue_busy_ns =
         write_buffer_dram_issue_busy_ns;
@@ -10879,20 +10886,19 @@ void HbfController::refresh_accounting_stats() const {
             stats_.mapping_sram_peak_entries * mapping_sram_record_bytes > config_.host.mapping_sram_bytes)
             throw std::runtime_error("mapping SRAM traffic or capacity accounting diverged");
     }
+    const auto mapping_issue_ops = checked_add(
+        checked_add(
+            stats_.mapping_lookup_ops - sram_bypasses,
+            stats_.mapping_update_ops,
+            "HBF mapping access accounting"),
+        stats_.mapping_directory_lookup_ops + stats_.mapping_buffer_lookup_ops +
+            stats_.mapping_buffer_patch_ops + stats_.mapping_dirty_probe_ops +
+            stats_.mapping_checkpoint_epoch_ops,
+        "HBF mapping directory access accounting");
     const double expected_mapping_issue_busy_ns =
-        static_cast<double>(checked_add(
-            checked_add(
-                stats_.mapping_lookup_ops - sram_bypasses,
-                stats_.mapping_update_ops,
-                "HBF mapping access accounting"),
-            stats_.mapping_directory_lookup_ops + stats_.mapping_buffer_lookup_ops +
-                stats_.mapping_buffer_patch_ops + stats_.mapping_dirty_probe_ops +
-                stats_.mapping_checkpoint_epoch_ops,
-            "HBF mapping directory access accounting")) *
-        config_.host.ctrl_dram_issue_ns;
-    const double mapping_busy_tolerance = std::max(
-        1e-9,
-        std::abs(expected_mapping_issue_busy_ns) * 1e-12);
+        static_cast<double>(mapping_issue_ops) * config_.host.ctrl_dram_issue_ns;
+    const double mapping_busy_tolerance = accumulated_work_tolerance(
+        expected_mapping_issue_busy_ns, mapping_issue_ops);
     if (!valid_mapping_wait(
             stats_.mapping_dram_wait_ops,
             stats_.mapping_dram_wait_ns,
@@ -10914,9 +10920,8 @@ void HbfController::refresh_accounting_stats() const {
         (write_buffer_on_device() || config_.host.write_buffer_shared_hbm) ? 0.0 :
         static_cast<double>(write_buffer_dram_ops) *
         config_.host.ctrl_dram_issue_ns;
-    const double write_buffer_busy_tolerance = std::max(
-        1e-9,
-        std::abs(expected_write_buffer_issue_busy_ns) * 1e-12);
+    const double write_buffer_busy_tolerance = accumulated_work_tolerance(
+        expected_write_buffer_issue_busy_ns, write_buffer_dram_ops);
     if (!valid_mapping_wait(
             stats_.write_buffer_dram_wait_ops,
             stats_.write_buffer_dram_wait_ns,

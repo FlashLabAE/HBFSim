@@ -7,7 +7,23 @@ add_test(
     "${CMAKE_SOURCE_DIR}/tests/python/test_hbfsim_frontdoor.py"
     --build-dir "${CMAKE_BINARY_DIR}"
 )
-set(HBFSIM_FRONTDOOR_TESTS hbfsim_frontdoor_contract)
+add_test(
+  NAME hbfsim_bandwidth_limits_contract
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/test_bandwidth_limits.py"
+    --build-dir "${CMAKE_BINARY_DIR}"
+)
+add_test(
+  NAME hbfsim_workload_contract
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/test_workload_catalog.py"
+    --build-dir "${CMAKE_BINARY_DIR}"
+)
+set(HBFSIM_FRONTDOOR_TESTS
+  hbfsim_frontdoor_contract
+  hbfsim_bandwidth_limits_contract
+  hbfsim_workload_contract
+)
 
 file(GLOB HBFSIM_EXAMPLES CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/examples/[0-9][0-9]_*.py")

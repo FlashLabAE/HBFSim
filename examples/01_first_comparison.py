@@ -3,8 +3,8 @@
 
 Runs the five core reference scenarios on the default server profile
 (4 HBM stacks + 4 HBF stacks) with the synthetic LLM-like smoke trace, then
-reads individual numbers back out of the result. This is what
-`python3 -m hbfsim quickstart` does, written as a script you can edit.
+reads individual numbers back out of the result. This is the first half of
+`python3 -m hbfsim quickstart`, written as a script you can edit.
 
     python3 examples/01_first_comparison.py
 

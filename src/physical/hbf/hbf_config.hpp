@@ -10,9 +10,29 @@ struct HbfDeviceConfig {
     static constexpr auto standard = kStandard;
     std::uint32_t stacks = 1;
     std::uint32_t channels_per_stack = 16;
-    std::uint32_t dies_per_channel = 1;
+    // The organization OCP works its address map with (pages 22-23): a 2-bit
+    // die field and a 4-bit bank field behind each channel.
+    std::uint32_t dies_per_channel = 4;
+    // How many UCIe channels one physical core die serves. The OCP address map
+    // gives a channel a 4-bit bank field per die, so a die with more than 16
+    // banks splits them into 16-bank slices, each addressed by its own channel
+    // (as an HBM core die serves several channels). dies_per_channel then
+    // counts the slices a channel addresses, and a stack holds
+    // channels x dies_per_channel / channels_per_die physical dies. Every slice
+    // keeps its own banks, sequencer and ECC port: this field only decides how
+    // many slices fit in a stack. 0 shares a die among as few channels as the
+    // speed grade's die count allows.
+    std::uint32_t channels_per_die = 0;
+    [[nodiscard]] std::uint32_t resolved_channels_per_die() const {
+        if (channels_per_die) return channels_per_die;
+        const auto slices = std::uint64_t{channels_per_stack} * dies_per_channel;
+        const auto dies = physical::hbf::speed_grade(speed_grade).maximum_dies;
+        std::uint32_t shared = 1;
+        while (shared < channels_per_stack && (slices % shared || slices / shared > dies)) ++shared;
+        return shared;
+    }
     std::uint32_t planes_per_die = 16;
-    std::uint32_t blocks_per_plane = 2048;
+    std::uint32_t blocks_per_plane = 512;
     std::uint32_t pages_per_block = 256;
     std::uint64_t page_size_bytes = 4096;
     // Out-of-band (spare) bytes per page: ECC parity, reverse LPN mapping,
@@ -94,11 +114,11 @@ struct HbfDeviceConfig {
     // Disabled by default because enabling it changes completion times.
     bool thermal_enabled = false;
     double thermal_ambient_c = 45.0;
-    // Junction-to-boundary resistance of a hybrid-bonded 16-high stack plus
-    // its TIM, lid and cold plate (reviews put the stack alone at 1.5-2.0
-    // C/W), and the heat capacity of its silicon, base die and mold
-    // (0.2-0.4 J/C from the 775 um stack geometry): a 0.6 s time constant.
-    double thermal_resistance_c_per_w = 2.0;
+    // Junction-to-boundary resistance: the most that keeps an HBM4 stack in
+    // the same package below 95 C at its rated bandwidth. Heat capacity of
+    // the stack's silicon, base die and mold (0.2-0.4 J/C from the 775 um
+    // stack geometry). Together a 0.27 s time constant.
+    double thermal_resistance_c_per_w = 0.9;
     double thermal_capacitance_j_per_c = 0.3;
     // TTTEMP (MMIO 0x150) thresholds are register-encoded as
     // 60 C + value * 0.5 C over 60..123.5 C; the controller rejects values

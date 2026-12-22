@@ -149,12 +149,14 @@ and channel-local bank/die/block interpretation to the base die. It does not
 specify the page-L2P cache implemented by this simulator.
 
 Mapping control, metadata bookkeeping and codec work now use explicit compute
-workers, separate from the pipelined metadata-memory issue ports. The default
-host pool has one worker per HBF stack in total, shared across stacks;
-`hbf-mapping-compute-workers` sets another total (0 keeps the default). Service
-times are assumptions, not timings of the simulator's C++ code or calibrated
-CPU instructions. `mapping_compute_work_ns` counts work; the queue counter
-sums waits of internal operations and is not a foreground latency decomposition.
+workers, separate from the pipelined metadata-memory issue ports. The pool is
+shared across stacks and `hbf-mapping-compute-workers` sets its total size. The
+system profiles give it eight workers per HBF stack, because one looks up
+819 GB/s of 4 KiB pages, less than a stack can read; 0, the library default,
+means one per stack. Service times are assumptions, not timings of the
+simulator's C++ code or calibrated CPU instructions. `mapping_compute_work_ns`
+counts work; the queue counter sums waits of internal operations and is not a
+foreground latency decomposition.
 Equal-start worker choices prefer the most recently freed worker so a short
 continuation does not unnecessarily fragment another worker's idle interval.
 

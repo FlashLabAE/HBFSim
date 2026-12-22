@@ -217,6 +217,7 @@ void joint_frontier_preserves_buffer_and_application_timing() {
 hbfsim::host::HbfConfig flash_config() {
     hbfsim::host::HbfConfig c;
     c.device.channels_per_stack = 1;
+    c.device.dies_per_channel = 1;
     c.device.planes_per_die = 2;
     c.device.blocks_per_plane = 16;
     c.device.pages_per_block = 8;

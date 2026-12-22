@@ -19,6 +19,10 @@ inline SpeedGrade speed_grade(unsigned number) {
     default: throw std::invalid_argument("HBF speed grade must be 1, 2 or 3");
     }
 }
+// Address map, p.22-23: a 4-bit bank field per die. BUCCAP.NCDU, p.69-70:
+// 1, 2, 4, 8 or 16 core dies behind one UCIe channel.
+inline constexpr unsigned kBanksPerDieAddress = 16;
+inline constexpr unsigned kMaximumDiesPerChannel = 16;
 inline constexpr std::uint64_t kPageBytes = 4096;
 inline constexpr std::uint64_t kBurstAlignment = 64;
 inline constexpr std::uint32_t kCachedPagesPerBank = 2;

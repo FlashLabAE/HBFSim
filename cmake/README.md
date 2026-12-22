@@ -1,7 +1,7 @@
 # Build layout
 
 > Status: Current
-> Last reviewed: 2026-09-29
+> Last reviewed: 2026-12-22
 
 | File | Responsibility |
 | --- | --- |
@@ -11,7 +11,7 @@
 | `tests/Devices.cmake` | Physical-device, session, policy, and component tests |
 | `tests/Simulation.cmake` | Core engine and reference-runner CLI tests |
 | `tests/Tools.cmake` | Workload tools, summary observability, report renderers and the ServeLoop frontend |
-| `tests/Examples.cmake` | The `hbfsim` front-door contract and one test per script in `examples/` |
+| `tests/Examples.cmake` | The `hbfsim` front-door, limits and workload contracts and one test per script in `examples/` |
 
 The root `CMakeLists.txt` owns only project-wide configuration and includes
 these responsibility-based files. `CMakePresets.json` at the repository root

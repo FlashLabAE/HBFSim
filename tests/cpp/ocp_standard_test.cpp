@@ -26,6 +26,7 @@ template<class F> void rejects(F&& f, const char* message) {
 HbfConfig tiny() {
     HbfConfig c;
     c.device.channels_per_stack = 2;
+    c.device.dies_per_channel = 1;
     c.device.planes_per_die = 2;
     c.device.blocks_per_plane = 16;
     c.device.pages_per_block = 8;

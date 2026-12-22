@@ -1,7 +1,7 @@
 # Documentation
 
 > Status: Current
-> Last reviewed: 2026-10-20
+> Last reviewed: 2026-12-22
 
 Start at the top and stop when you have what you need. “Current” describes
 implemented behavior; “Experimental” marks runnable material whose numbers are
@@ -14,7 +14,8 @@ not product-calibrated.
 | [Project overview](../README.md) | Current | What HBFSim is, quick start, what you can explore |
 | [Getting started](getting-started.md) | Current | From a fresh clone to your own parameter sweep |
 | [Concepts](concepts.md) | Current | HBF in one page, the system model, how a run flows, glossary |
-| [Examples](../examples/README.md) | Current | Seven runnable scripts, one question each |
+| [Examples](../examples/README.md) | Current | Nine runnable scripts, one question each |
+| [Does a workload need HBF?](guides/hbf-workloads.md) | Current | The workload catalog, how its verdicts are reached, and describing your own application |
 | [Design-space recipes](guides/design-space.md) | Current | Verified commands for common HBF design questions |
 | [Extending HBFSim](guides/extending.md) | Current | Configurations, workloads, Python policies, reference policies, mechanisms |
 
@@ -54,7 +55,7 @@ not product-calibrated.
 | [Source catalog](../src/README.md) | Current | Production C++ ownership |
 | [Build catalog](../cmake/README.md) | Current | CMake targets and test-registration ownership |
 | [Test catalog](../tests/README.md) | Current | C++/Python test responsibilities and CTest grouping |
-| [Workload catalog](../workloads/README.md) | Current | Synthetic trace generation, locality analysis and workload qualification |
+| [Workload catalog](../workloads/README.md) | Current | Serving workloads at real model size, synthetic traces, locality analysis and qualification |
 | [Report catalog](../reports/README.md) | Current | Summary comparison and visualization entry points |
 | [Verification framework](../verification/README.md) | Current | Oracles, gates, probes, certificates, and external evidence |
 | [Evidence catalog](../evidence/README.md) | Current | Measurements and external-simulator pins behind calibrated numbers |

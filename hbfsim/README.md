@@ -1,7 +1,7 @@
 # HBFSim front door
 
 > Status: Current
-> Last reviewed: 2026-09-28
+> Last reviewed: 2026-12-22
 
 `hbfsim` is the entry point for people who want to use the simulator: build
 it, find configurations by name, run and sweep scenarios, and read results as
@@ -19,9 +19,11 @@ examples use the transaction API and record resolved configuration and receipts.
 | --- | --- |
 | `doctor` | Check Python, CMake, the compiler, the build and optional integrations |
 | `build [--all] [--type Debug]` | Configure `build/` once and compile the simulator programs (`--all` adds tests and probes) |
-| `quickstart` | Build if needed, compare the five core placements on the default system, explain the output |
+| `quickstart` | Build if needed, compare the five core placements on a small trace, explain the output, then test a real-size workload |
 | `example fine-frontend` | Build if needed and submit synthetic 64-byte reads (`--frontend`, `--pages`, `--out`, `--no-build`) |
-| `list [systems\|overlays\|policies\|scenarios\|metrics]` | Discover shipped profiles and what they mean |
+| `list [systems\|overlays\|policies\|scenarios\|metrics\|workloads]` | Discover shipped profiles and what they mean |
+| `limits` | What bounds an HBF stack: the ceiling of every resource, and the cooling a rate needs. Simulates nothing |
+| `workload NAME...` | Run one step of a workload at real model size and say whether it needs HBF (`--explain`, `--param`, `--vary`, `--against`) |
 | `run` | Run scenarios on one configuration (`--system`, `--overlay`, `--set KEY=VALUE`, `--trace`) |
 | `sweep --vary KEY=V1,V2` | Run a cartesian grid on one trace; writes `sweep.csv` and `sweep.json` |
 | `show PATH...` | Tabulate existing `summary.json` files or run directories |
@@ -44,6 +46,12 @@ points = hbfsim.sweep(vary={"hbf-read-ns": [2000, 4000, 8000]}, scenarios="all-h
 
 with hbfsim.open_session("4hbm-4hbf") as session:  # drive the engine with your own policy
     ...
+
+limits = hbfsim.bandwidth_limits("4hbm-4hbf", ["hbfcostsim"])
+print(limits.burst("read"), limits.sustained("read"))    # the binding resource, cool and hot
+
+answer = hbfsim.run_workload("moe-decode", {"batch": 32})
+print(answer.verdict, answer.hbf.step_ms, answer.lifetime.years)
 ```
 
 ## Files
@@ -58,9 +66,13 @@ with hbfsim.open_session("4hbm-4hbf") as session:  # drive the engine with your 
 | `results.py` | Headline metrics from summary JSON and table rendering |
 | `fine_example.py` | Synthetic fine-frontend example shared by the CLI and example script |
 | `session.py` | `open_session`: a persistent engine session by profile name for Python policies |
+| `limits.py` | Per-stack bandwidth ceilings of a configuration, from the engine's `--describe-system` |
+| `workload.py` | Places a `workloads.serving` demand, simulates it on HBF and the alternatives, and gives the verdict |
 
-Behavior is covered by `tests/python/test_hbfsim_frontdoor.py` (CTest
-`hbfsim_frontdoor_contract`), and every script in [`examples/`](../examples/README.md)
+Behavior is covered by `tests/python/test_hbfsim_frontdoor.py`,
+`test_bandwidth_limits.py` and `test_workload_catalog.py` (CTest
+`hbfsim_frontdoor_contract`, `hbfsim_bandwidth_limits_contract` and
+`hbfsim_workload_contract`), and every script in [`examples/`](../examples/README.md)
 runs as its own CTest case. The scenario list is checked against
 `src/app/reference_runner.cpp`, and the summary schema version against
 `reports/address_heatmap.py`.

@@ -1,7 +1,7 @@
 # Changelog
 
 > Status: Current
-> Last reviewed: 2026-12-02
+> Last reviewed: 2026-12-22
 
 Notable changes to HBFSim. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
@@ -12,6 +12,28 @@ then, the default branch is the only supported version.
 
 ### Added
 
+- `python3 -m hbfsim workload NAME` (`hbfsim.run_workload`): does a workload
+  need HBF? It simulates one step at real model size on an HBF package, on
+  eight HBM stacks backed by host LPDDR5X, host DRAM or an SSD, and on
+  all-HBM, then checks capacity, the latency target and the life of the flash.
+  Seven workloads ship in `workloads/serving/`, each number with its source or
+  marked as an assumption; three of them do not need HBF or wear it out, on
+  purpose. `--vary` finds where the answer changes, `--against` adds an
+  alternative, and a `Demand` describes any other application
+  (`examples/09_does_it_need_hbf.py`, `docs/guides/hbf-workloads.md`).
+- `python3 -m hbfsim limits` (`hbfsim.bandwidth_limits`): what every resource
+  of an HBF stack could carry on its own, which one binds, and the cooling a
+  rate takes. The engine derives the numbers and reports them as `hbf_limits`
+  in `--describe-system`; the reference runner's ceiling warnings now come from
+  the same derivation.
+- `hbf-channels-per-die`: a core die that serves several channels, as four dies
+  behind each of 16 channels require on a 16-die stack. 0, the default, derives
+  the fewest channels per die that keep the stack within its Grade's die limit.
+- Overlays: three published stack designs under `overlays/hbf/design-points/`
+  (`hbfcostsim`, `flint`, `flashaccel`), `former-default-stack`, and
+  `backing/host-lpddr5x-c2c` for a Vera CPU's memory over NVLink-C2C.
+- Tests: `hbf_bandwidth_limits`, `hbfsim_bandwidth_limits_contract` and
+  `hbfsim_workload_contract`.
 - HBM thermal nodes: one lumped RC node per HBM stack fed by the bytes the
   device serves (`hbm-thermal-*`, enabled in the shipped profiles as
   telemetry), reporting peak and final temperatures, dissipated energy and the
@@ -36,35 +58,74 @@ then, the default branch is the only supported version.
 
 ### Changed
 
+- **The default HBF stack and cooling, so results change.** Every system
+  profile, and a run without one, has the stack of OCP's address map (pages
+  22-23) instead of the one of its density table (page 16): 1,024 Banks instead
+  of 256 in the same capacity, so a stack reads 1,049 GB/s at 4 us instead of
+  262. HBM and HBF stacks cool through 0.9 C/W instead of 2.0, the most that
+  keeps an HBM4 stack below 95 C at its rated bandwidth. An HBF stack then
+  sustains 663 GB/s behind 45 C coolant, bound by heat instead of its array.
+  With them:
+  - the profiles give every stack eight L2P lookup workers, because one is
+    slower than the array;
+  - the `server-*` profiles model heat, as the topology profiles did already;
+  - `ocp-v070-grade1`, `2` and `3` set the speed grade and channel count and
+    leave the rest of the geometry to the profile;
+  - the automatic page-MSHR budget is 6,144 entries per stack instead of 4,608,
+    and an explicit `hbf-read-mshr-entries-per-stack` must reach it;
+  - raw capacities stay, but every Bank keeps its own open and reserved blocks,
+    3 GiB more per stack, so usable HBF capacity falls by 0.6% on the full-size
+    profiles, 1.2-2.4% on `server-*` and 6.1% on `miniquick`.
+
+  To reproduce earlier results add `--overlay former-default-stack`; its header
+  names the extra keys a `miniquick` or `server-*` profile needs. All eight
+  reference scenarios then give the same results as before on all twelve
+  profiles.
+- `python3 -m hbfsim quickstart` ends with one decode step of a 405B model. Its
+  small trace shows what flash costs; the step shows what its capacity buys.
+- A channel may reach 16 dies, the most `BUCCAP.NCDU` can state, instead of
+  four. The Grade's limit now counts physical dies (channels x dies per
+  channel / channels per die). The summary's HBF device block gains
+  `channels_per_die`.
 - The package thermal network refuses an HBF or HBM ambient that differs
   from `package-thermal-ambient-c` and a non-zero
   `hbf-thermal-neighbor-heat-c`: one coolant per package, and the network
   supplies the neighbors, so the `thermal-boundary` overlays do not combine
   with the package overlays (sweep the coolant by changing all three ambient
-  keys). The thermal overlay comments state the current parameter values
-  (8 pJ/bit, a 0.6 s time constant, 18 W behind a 45 C boundary, about
-  86 GB/s at 70 C, fail-closed boundaries from 76 C) instead of the
-  superseded ones.
+  keys).
 - The HBF thermal parameters of the shipped profiles and the library
   defaults are derived from published sources instead of unsourced
   assumptions: read energy 8 pJ/bit (measured on a hybrid-bonded 1 Tb flash
   die, ISSCC 2025), program 150 pJ/bit and erase 131 uJ/block (SLC data-sheet
   die currents over this profile family's timings, scaled onto the same
-  anchor), junction-to-boundary resistance 2.0 C/W (hybrid-bonded HBM stack
-  reviews plus TIM and cold plate) and heat capacity 0.3 J/C (the silicon,
-  base die and mold of a 16-high stack within the 775 um height budget), so a
-  stack's thermal time constant is 0.6 s instead of 7.5 s. The derivation,
-  sources, ranges and what they imply for throttling are in
+  anchor) and heat capacity 0.3 J/C (the silicon, base die and mold of a
+  16-high stack within the 775 um height budget). With the 0.9 C/W above, a
+  stack's thermal time constant is 0.27 s instead of 7.5 s and its light budget
+  42.4 W behind a 45 C boundary, 14.7 W at 70 C. The derivation, sources, ranges
+  and what they imply for throttling are in
   `docs/reference/thermal-parameters.md`; `parameter-provenance.json` carries
   the sources per key. Thresholds, the 45 C coolant-side boundary, the 2 W
-  static power and the derived light budget are unchanged in form; the
-  budget behind a 45 C boundary is now 18 W per stack (5.5 W at 70 C).
+  static power and the derived light budget are unchanged in form.
 - The macOS CI jobs run on the `macos-26` runner (Apple Clang 21) because
   GitHub retired the `macos-14` image, which had cancelled every macOS job at
   startup since 2026-11-09.
 
 ### Fixed
 
+- Long runs no longer stop with "mapping DRAM telemetry diverged". The check
+  compares a time summed one operation at a time with its exact product, and
+  allowed a fixed relative gap that rounding exceeds after enough operations
+  when the per-operation time has no exact binary value. The allowed gap now
+  grows with the number of operations. Timing is unchanged.
+- `serveloop_frontend_contracts` accepts ServeLoop revisions that join the
+  inputs of a KV write in a zero-time `kv_source_ready` node.
+- The CTest `core_cached_mapping_config` waited for input when run from a
+  terminal; it now only describes the configuration.
+- `docs/reference/thermal-parameters.md` read the 105.9 W of SlugLab's package
+  model as HBF power; it is heat from the neighbors. The page now derives the
+  resistance that model implies.
+- The wear-leveling recipe in `docs/guides/design-space.md` quoted results of an
+  earlier engine revision.
 - Live data writes no longer put a periodic write stream on one plane. The
   foreground allocator took a stack's planes in a bare round-robin, so a
   stream that returns to a stack every multiple of its plane count (decode

@@ -1,7 +1,7 @@
 # Getting started
 
 > Status: Current
-> Last reviewed: 2026-10-17
+> Last reviewed: 2026-12-22
 
 This tour takes you from a fresh clone to your own parameter sweep in about
 fifteen minutes. It uses the `python3 -m hbfsim` front door throughout; every
@@ -81,6 +81,12 @@ erase counts, the most-worn block and garbage-collection copies.
 or a list of warnings. A warning does not mean the simulator is broken: it
 flags a result that needs care, for example an open-loop arrival rate above a
 device's peak, where latency reflects queueing rather than the device.
+
+**A workload at real size.** That trace moves 0.1 MB, so it shows what flash
+costs, not what its capacity buys. The quick start therefore ends with one decode
+iteration of a 405B model, which the HBM of one package cannot hold, and says
+whether it needs HBF or whether host memory, an SSD or more HBM would do.
+[Section 7](#7-ask-whether-a-workload-needs-hbf) picks this up.
 
 ## 4. Look at what a run produced
 
@@ -163,10 +169,27 @@ for point in points:
 The [design-space recipes](guides/design-space.md) collect verified sweeps
 for common HBF questions.
 
-## 7. Bring your own workload
+## 7. Ask whether a workload needs HBF
 
 The built-in trace is a smoke test: small enough to run in a second, too
-small to stress capacity or bandwidth. For real questions:
+small to stress capacity or bandwidth. The workload catalog runs one step of a
+real one instead. `dense-decode` is the 405B decode that ended the quick start:
+
+```bash
+python3 -m hbfsim list workloads
+python3 -m hbfsim workload dense-decode
+python3 -m hbfsim workload dense-decode --vary batch=8,16,32,64
+```
+
+It reports whether HBF is fast enough, large enough and lasts long enough, and
+whether host memory, an SSD or more HBM would do instead.
+[Does a workload need HBF?](guides/hbf-workloads.md) explains the method, and
+how to describe an application of your own. When the answer is "too slow",
+`python3 -m hbfsim limits` shows which part of the stack to change.
+
+## 8. Bring your own trace
+
+For behavior over time:
 
 - **Trace files.** One operation per line: `<address> <R|W> [bytes] [kind]
   [layer=N]`. [Example 4](../examples/04_custom_trace.py) writes one from
@@ -177,7 +200,7 @@ small to stress capacity or bandwidth. For real questions:
   paged KV caches and prefix reuse for real model descriptors, and drives the
   engine in closed loop.
 
-## 8. Try your own policy
+## 9. Try your own policy
 
 The engine executes arbitrary transaction DAGs, so a placement, caching or
 migration idea is just Python that decides which transactions to issue.
@@ -189,7 +212,8 @@ when an idea outgrows a script.
 ## Where next
 
 - [Concepts](concepts.md): HBF in one page, the system model and a glossary.
-- [Examples](../examples/README.md): seven runnable questions.
+- [Examples](../examples/README.md): nine runnable questions.
+- [Does a workload need HBF?](guides/hbf-workloads.md): the workload catalog and its verdicts.
 - [Design-space recipes](guides/design-space.md): verified commands per question.
 - [Extending HBFSim](guides/extending.md): configs, workloads, policies, mechanisms.
 - [Documentation index](README.md): every guide and reference.

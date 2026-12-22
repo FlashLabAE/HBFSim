@@ -1,7 +1,7 @@
 # Configuration catalog
 
 > Status: Current
-> Last reviewed: 2026-10-23
+> Last reviewed: 2026-12-22
 
 A run is a **system profile** (what hardware exists), an optional
 **policy profile** (what the reference runner does with it), zero or more
@@ -21,7 +21,7 @@ interface envelope; it does not select an HBM generation or an evidence grade.
 | `systems/` | Complete capacity, device, host memory and interconnect profiles |
 | `systems/miniquick/` | Capacity-scaled variants of the four topology profiles for bounded comparisons |
 | `policies/reference/` | Placement, streaming and HBM staging settings for `hbfsim-reference`, one per published system |
-| `overlays/hbf/` | OCP Grades, host mapping strategies, controller-DRAM budgets, an endurance window and thermal boundaries |
+| `overlays/hbf/` | OCP Grades, published stack designs, the former default stack, host mapping strategies, controller-DRAM budgets, an endurance window, package heat |
 | `overlays/backing/` | Host DRAM, CXL, NVMe and on-package LPDDR alternatives behind HBM, plus measured timing overlays |
 
 ```sh
@@ -59,9 +59,10 @@ profiles are a fixed-slot comparison, not a product roadmap.
 
 ## HBF device and host ownership
 
-The default Grade 2 profile has 16 independent channels, one die per channel,
-16 Banks per die, 4096-byte pages and 512 GiB per stack. `hbf-planes-per-die`
-names the NAND Bank count in the simulator's geometry. Every Bank has one sense
+Every system profile has the same Grade 2 stack: 16 independent channels that
+each reach four dies, 16 Banks per channel and die, and 4096-byte pages, which
+makes 1,024 Banks (512 GiB in a full-size stack). `hbf-planes-per-die` names
+the NAND Bank count in the simulator's geometry. Every Bank has one sense
 resource and two decoded page slots. Mapping, GC and write buffering belong to
 host configuration: the controller storage has a finite capacity budget and
 per-stack mapping/write-buffer access latency and issue resources, reserved
@@ -87,6 +88,43 @@ autoerase remain separate costs; 2/4/8 us reads and 37.5/75/150 us programs
 are the usual sensitivity points. These are study assumptions, not normative
 OCP timings.
 
+### Stack design points
+
+The specification works two organizations: its density table (page 16) has 16
+Banks per channel, its address map (pages 22-23) four dies of 16 Banks. The
+profiles take the second. At 4 us its 1,024 Banks supply 1,049 GB/s, against
+1,536 GB/s for the grade-2 interface and the 1.6 TB/s Sandisk's fact sheet gives
+a first-generation stack. No standard or vendor publishes a page read time for
+an HBF die. These Banks fill the interface at 2.7 us or less
+(`--set hbf-read-ns=2700`); the density table's 256 would need 0.68 us.
+
+`hbf-dies-per-channel` counts the dies a channel reaches and
+`hbf-channels-per-die` the channels one die serves (0, the default, derives the
+fewest that keep the stack within its grade's die limit), so a stack holds
+channels x dies per channel / channels per die dies, each with planes per die x
+channels per die Banks. The overlays set the geometry and timings of their
+source:
+
+| Overlay `overlays/hbf/` | Stack | Array reads | Source |
+|---|---|---:|---|
+| *(every system profile)* | 16 dies x 64 Banks, 4 us, 512 GiB | 1,049 GB/s | OCP address map (pages 22-23) |
+| `design-points/flint.cfg` | 16 dies x 32 Banks, 2 us, 512 GiB | 1,049 GB/s | FLINT, arXiv 2608.25062, Table 2 |
+| `design-points/hbfcostsim.cfg` | 16 dies x 48 Banks, 2 us, 513 GiB | 1,573 GB/s (interface 1,536) | HBFCostSim, arXiv 2612.03685, Table I |
+| `design-points/flashaccel.cfg` | 8 dies x 96 Banks, 4 us, 192 GiB | 786 GB/s | FlashAccel, arXiv 2607.10186, Table III |
+| `former-default-stack.cfg` | 16 dies x 16 Banks, 4 us, 512 GiB | 262 GB/s | OCP density table (page 16); the profiles before December 2026, with their cooling |
+
+These are burst rates. Heat holds all but the last to 663 GB/s once a stack is
+hot, behind 45 C coolant and the 0.9 C/W every profile gives HBM and HBF
+stacks: the most that keeps an HBM4 stack below 95 C at its rated bandwidth
+([derivation](../docs/reference/thermal-parameters.md)).
+`python3 -m hbfsim limits --overlay NAME` prints what bounds any of them, and
+the cooling its burst rate would need.
+
+The design points size blocks and planes, so they need a profile that does too:
+the `server-*` profiles set `hbf-capacity-ratio`, which overrides a later
+`hbf-blocks-per-plane` and keeps their capacity. `ocp-v070-grade3` raises only
+the interface; channel, ECC and TSV rates stay at their grade-2 values.
+
 ### HBF overlays
 
 | Overlay | Purpose |
@@ -99,6 +137,7 @@ OCP timings.
 | `overlays/hbf/endurance-regime-scaled.cfg` | A 4 MiB raw HBF so GC and wear leveling run within seconds of simulated time |
 | `overlays/hbf/thermal-boundary-55c.cfg`, `65c`, `70c` | Declared package boundary temperatures for the RC thermal model (not combinable with the package network, which derives the boundary) |
 | `overlays/hbf/thermal-steady-state-start.cfg` | Boot every HBF stack at the throttle ceiling instead of a cold start |
+| `overlays/hbf/former-default-stack.cfg` | The 256-Bank stack and 2.0 C/W cooling the profiles had before December 2026, to reproduce earlier results; its header names the extra keys miniquick and server profiles need |
 | `overlays/hbf/package-coupling-liquid-cooled.cfg` | Package thermal network: a 700 W GPU node and lid/interposer conductances couple the HBM and HBF stacks, booted at the idle steady state; replaces the `thermal-boundary` overlays (simulation sessions only) |
 | `overlays/hbf/package-cascaded-hbf.cfg` | On top of the package network, hang every HBF stack behind an HBM base die so its bytes heat that stack's PHY |
 
@@ -113,7 +152,10 @@ physical P/E counts.
 `overlays/backing/host-dram.cfg`, `cxl-memory.cfg`, `nvme-ssd.cfg`,
 `on-package-lpddr.cfg`, `cxl-ssd.cfg` and `cxl-ssd-cached.cfg` each replace
 the device behind HBM; `external-streaming` streams layers from it. Most
-envelopes are exploratory. The `overlays/backing/calibrated/` overlays carry
+envelopes are exploratory. `host-lpddr5x-c2c.cfg` is the strongest offload
+tier an HBM4-generation GPU ships with, one GPU's half of a Vera CPU's LPDDR5X
+over NVLink-C2C (750 GB, 600 GB/s), built from NVIDIA's published capacity and
+bandwidth. The `overlays/backing/calibrated/` overlays carry
 measured timings: `dana-a100-host-dram-timing.cfg`,
 `dana-a100-nvme-ssd-timing.cfg` and `dana-a100-nvme-media-only-timing.cfg`
 from the [DANA A100 measurement](../evidence/hardware/dana_a100_offload/README.md),
@@ -142,7 +184,7 @@ serialize concurrent traffic to disjoint lanes; use group size 1 for precision
 sensitivity with the same implementation. Burst rounding, address interleave
 and reserved controller capacity remain explicit. ACT/PRE/refresh timing keys
 and scheduler switches are rejected; see the
-[model reference](../docs/reference/model.md#hbm) for the measured
+[model reference](../docs/reference/model.md#hbm4) for the measured
 approximation error of the aggregate model.
 
 Parameter studies vary only supported current parameters. A Bank-count sweep
@@ -175,8 +217,12 @@ sweep must satisfy the channel/die maximum of every selected Grade.
 - [policies/reference/server-hbm128-hbf512-tight-fabric.cfg](policies/reference/server-hbm128-hbf512-tight-fabric.cfg)
 - [policies/reference/server-hbm128-hbf512.cfg](policies/reference/server-hbm128-hbf512.cfg)
 - [overlays/hbf/cached-l2p-1-over-1000.cfg](overlays/hbf/cached-l2p-1-over-1000.cfg)
+- [overlays/hbf/design-points/flashaccel.cfg](overlays/hbf/design-points/flashaccel.cfg)
+- [overlays/hbf/design-points/flint.cfg](overlays/hbf/design-points/flint.cfg)
+- [overlays/hbf/design-points/hbfcostsim.cfg](overlays/hbf/design-points/hbfcostsim.cfg)
 - [overlays/hbf/endurance-regime-scaled.cfg](overlays/hbf/endurance-regime-scaled.cfg)
 - [overlays/hbf/external-direct-lane.cfg](overlays/hbf/external-direct-lane.cfg)
+- [overlays/hbf/former-default-stack.cfg](overlays/hbf/former-default-stack.cfg)
 - [overlays/hbf/mapping/block-log-striped.cfg](overlays/hbf/mapping/block-log-striped.cfg)
 - [overlays/hbf/mapping/block.cfg](overlays/hbf/mapping/block.cfg)
 - [overlays/hbf/mapping/compressed-cache.cfg](overlays/hbf/mapping/compressed-cache.cfg)
@@ -201,6 +247,7 @@ sweep must satisfy the channel/die maximum of every selected Grade.
 - [overlays/backing/cxl-ssd-cached.cfg](overlays/backing/cxl-ssd-cached.cfg)
 - [overlays/backing/cxl-ssd.cfg](overlays/backing/cxl-ssd.cfg)
 - [overlays/backing/host-dram.cfg](overlays/backing/host-dram.cfg)
+- [overlays/backing/host-lpddr5x-c2c.cfg](overlays/backing/host-lpddr5x-c2c.cfg)
 - [overlays/backing/nvme-ssd.cfg](overlays/backing/nvme-ssd.cfg)
 - [overlays/backing/on-package-lpddr.cfg](overlays/backing/on-package-lpddr.cfg)
 

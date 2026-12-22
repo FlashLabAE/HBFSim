@@ -5,7 +5,8 @@ The OCP HBF speed grade sets each channel's interface rate (grade 1/2/3 =
 48/96/192 GB/s). But a page must first be sensed from the NAND array, which
 takes tR (hbf-read-ns). With B banks per stack, array bandwidth is roughly
 B x page / tR. This example issues a burst of 4 KiB reads at t=0 through the
-persistent engine and measures sustained bandwidth for each grade and tR.
+persistent engine, measures its bandwidth for each grade and tR, and names the
+resource that sets the ceiling (what `python3 -m hbfsim limits` prints).
 
     python3 examples/03_read_bandwidth_ceiling.py
 
@@ -48,29 +49,26 @@ def burst_bandwidth(grade: str, read_ns: int, pages: int, out_dir: Path) -> floa
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=None, help="output directory")
-    parser.add_argument("--pages", type=int, default=4096, help="reads per burst")
+    # Several pages per bank, so the burst's last pages do not dominate its time.
+    parser.add_argument("--pages", type=int, default=65536, help="reads per burst")
     args = parser.parse_args()
     out = prepare_output_directory(args.out, "example-bandwidth")
 
-    rows = []
+    measured = {}
+    print(f"HBF read bandwidth (GB/s) and what limits it, {SYSTEM}, {args.pages:,} x 4 KiB reads at t=0\n")
+    print("grade " + "".join(f"{f'tR={read_ns / 1000:g}us':>24}" for read_ns in READ_TIMES_NS))
     for grade in GRADES:
-        row = {"grade": grade.rsplit("-", 1)[-1]}
+        cells = []
         for read_ns in READ_TIMES_NS:
             point = out / f"{grade}-tR{read_ns}"
-            row[f"tR={read_ns / 1000:g}us"] = burst_bandwidth(grade, read_ns, args.pages, point)
-        rows.append(row)
+            measured[grade, read_ns] = burst_bandwidth(grade, read_ns, args.pages, point)
+            limits = hbfsim.bandwidth_limits(SYSTEM, [grade], {"hbf-read-ns": read_ns})
+            cells.append(f"{measured[grade, read_ns]:,.0f} ({limits.burst('read').label})")
+        print(f"{grade[-1]:<6}" + "".join(f"{cell:>24}" for cell in cells))
 
-    columns = list(rows[0])
-    print(f"HBF read bandwidth (GB/s), {SYSTEM}, {args.pages} x 4 KiB reads at t=0\n")
-    print("  ".join(f"{column:>10}" for column in columns))
-    for row in rows:
-        print("  ".join(f"{row[columns[0]]:>10}" if index == 0 else f"{row[column]:>10.0f}"
-                        for index, column in enumerate(columns)))
-
-    grade2, grade3 = rows[1][columns[1]], rows[2][columns[1]]
-    print(f"\nAt tR=4us, grade 3 reaches {grade3 / grade2:.2f}x grade 2: the NAND array, not the")
-    print("interface, is the ceiling. Faster sensing helps every grade; a faster interface")
-    print("only pays off once the array (and internal ECC/TSV paths) can keep up.")
+    gain = measured[GRADES[2], READ_TIMES_NS[0]] / measured[GRADES[1], READ_TIMES_NS[0]]
+    print(f"\nAt tR=4us, grade 3 reaches {gain:.2f}x grade 2: a faster interface pays off only once")
+    print("the NAND array, and the channels and TSVs inside the stack, can fill it.")
     print(f"Per-run configs and wear maps: {out}")
     return 0
 

@@ -163,6 +163,9 @@ set_tests_properties(component_contracts PROPERTIES TIMEOUT 300)
 add_test(NAME hbf_host_zone_remapping COMMAND hbf_host_zones_test)
 add_test(NAME hbf_mapping_organizations COMMAND hbf_mapping_organization_test)
 
+add_test(NAME hbf_bandwidth_limits COMMAND hbf_bandwidth_limits_test)
+set_tests_properties(hbf_bandwidth_limits PROPERTIES TIMEOUT 60)
+
 add_test(NAME ocp_standard_contract COMMAND ocp_standard_test)
 set_tests_properties(ocp_standard_contract PROPERTIES TIMEOUT 30)
 

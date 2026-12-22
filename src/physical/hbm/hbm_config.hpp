@@ -72,7 +72,7 @@ struct HbmControllerConfig {
 struct HbmThermalConfig {
     bool enabled = false;
     double ambient_c = 45.0;
-    double resistance_c_per_w = 2.0;
+    double resistance_c_per_w = 0.9;
     double capacitance_j_per_c = 0.25;
     double static_power_w = 3.0;
     double read_energy_pj_per_bit = 3.4;

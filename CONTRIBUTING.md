@@ -19,6 +19,7 @@ compatible with the repository's [MIT License](LICENSE).
 | Improve docs, fix a typo, translate | small | `docs/`, READMEs |
 | Add a runnable example | small | `examples/` (registered in CTest automatically) |
 | Add a configuration overlay for a device or design point | small | `configs/overlays/` + provenance entry |
+| Add a workload to the catalog, with sources | small | `workloads/serving/catalog.py` |
 | Add a workload generator or trace importer | medium | `workloads/` |
 | Add a reference placement policy | medium | `src/policies/reference/` |
 | Change the physical model | large | `src/physical/`, `src/host/` — read [Physical-model changes](#physical-model-changes) |

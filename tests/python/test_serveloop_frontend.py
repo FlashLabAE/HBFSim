@@ -448,10 +448,13 @@ class ContractAndCompilerTests(unittest.TestCase):
                 if operation.role == "attention/kv_write"
                 and batch.audit[operation.id]["layer"] == 2
             )
-            self.assertEqual(
-                [by_id[item].role for item in kv_write.dependencies],
-                ["layer/1/compute"],
-            )
+            # A KV write waits for the layer's input. Newer ServeLoop revisions
+            # join it with the K/V weights in a zero-time kv_source_ready first.
+            sources = [by_id[item] for item in kv_write.dependencies]
+            if [item.role for item in sources] == ["layer/2/kv_source_ready"]:
+                self.assertEqual(sources[0].duration_ns, 0.0)
+                sources = [by_id[item] for item in sources[0].dependencies]
+            self.assertIn("layer/1/compute", [item.role for item in sources])
             complete = batch.operations[-1]
             self.assertEqual(complete.role, "batch/complete")
             self.assertIn(kv_write.id, complete.dependencies)

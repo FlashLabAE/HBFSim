@@ -155,6 +155,9 @@ target_link_libraries(hbf_host_zones_test PRIVATE hbfsim_core)
 add_executable(hbf_logical_invalidation_test tests/cpp/hbf_logical_invalidation_test.cpp)
 target_link_libraries(hbf_logical_invalidation_test PRIVATE hbfsim_core)
 
+add_executable(hbf_bandwidth_limits_test tests/cpp/hbf_bandwidth_limits_test.cpp)
+target_link_libraries(hbf_bandwidth_limits_test PRIVATE hbfsim_core)
+
 add_executable(ocp_standard_test tests/cpp/ocp_standard_test.cpp)
 target_link_libraries(ocp_standard_test PRIVATE hbfsim_core)
 

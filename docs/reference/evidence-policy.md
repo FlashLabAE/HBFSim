@@ -1,7 +1,7 @@
 # Evidence policy
 
 > Status: Current
-> Last reviewed: 2026-10-17
+> Last reviewed: 2026-12-22
 
 HBFSim compares memory mechanisms under a declared model. Results depend on
 the source and executable, the resolved system configuration, the initial
@@ -33,8 +33,9 @@ no erratum has been obtained. The older announcement-only 400/3000 GB/s overlays
 are removed.
 
 Page 16's 512 GiB example is a geometry reference, not a capacity guaranteed for
-every Grade. The full comparison profiles use 16 channels, one die per channel,
-16 banks per die, and 4096-byte pages. Miniquick profiles preserve their declared
+every Grade. Every profile uses 16 channels, four dies per channel, 16 banks per
+channel and die, and 4096-byte pages, the organization of the address-map example
+on pages 22-23. Miniquick profiles preserve their declared
 scaled capacity. Internal ECC, raw channels and TSV are separately provisioned
 assumptions: changing Grade alone never increases them implicitly.
 

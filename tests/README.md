@@ -1,7 +1,7 @@
 # Test layout
 
 > Status: Current
-> Last reviewed: 2026-10-23
+> Last reviewed: 2026-12-22
 
 `cpp/` contains focused physical, session and policy tests linked to the
 corresponding production library. `python/` contains schema, workflow, report
@@ -27,6 +27,7 @@ everything else; CI checks ServeLoop out at the pinned revision in
 | `cpp/closed_loop_window_test.cpp` | Completion-order credit-window behavior |
 | `cpp/hbf_compact_mutable_test.cpp` | Compact mutable initial-image equivalence |
 | `cpp/hbf_mapping_layout_test.cpp` | Bounded page/entry/extent locality, same-page fill coalescing and retention, coherent dirty merges and sibling checkpoint epochs, in-memory compressed promotion, zero-cost codec, sustained GC and persistent-image restoration with resumed writes |
+| `cpp/hbf_bandwidth_limits_test.cpp` | Per-stack ceilings by hand, the stack geometries OCP allows, and streams that approach each ceiling without passing it |
 | `cpp/system_config_test.cpp` | Engine-owned configuration keys, capacity derivation and fail-closed contracts |
 | `python/test_simulation_session_*.py`, `test_simulation_transaction_completions.py` | The `hbfsim` batch protocol: frontier, checkpoints, error replies, terminal-failure evidence and completion export |
 | `python/test_hbf_host_zones.py`, `test_hbf_mapping_organizations.py`, `test_hbf_logical_invalidation.py` | Host zones, every mapping organization with checkpoint restart, and logical invalidation through the native protocol |
@@ -42,6 +43,8 @@ everything else; CI checks ServeLoop out at the pinned revision in
 | `python/test_reference_scenarios_on_published_configs.py`, `test_reference_policy_identity.py`, `test_reference_heatmap_disable.py`, `test_hbf_controller_dram_ratio.py` | Every reference scenario on every published system/policy pair, policy identities and runner options |
 | `python/test_verification_*.py`, `test_provenance.py`, `test_build_provenance.py` | Certificate, verification-contract and provenance behavior |
 | `python/test_hbfsim_frontdoor.py` | Front-door name resolution, sweeps, tables, error hints and pass-through to the simulator |
+| `python/test_bandwidth_limits.py` | `hbfsim limits` on every profile and design point, against its source and against simulated reads |
+| `python/test_workload_catalog.py` | Published model sizes, placement and flash-life arithmetic, every workload verdict, and simulated steps against the ceilings |
 | `python/test_serveloop_frontend.py` | ServeLoop compilation, placement and closed-loop timing through the `hbfsim_client` protocol (`serveloop` label) |
 | `python/check_serveloop_checkout.py` | The `serveloop_checkout_compatible` fixture |
 

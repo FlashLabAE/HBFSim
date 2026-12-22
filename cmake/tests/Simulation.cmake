@@ -60,6 +60,7 @@ add_test(
     --config-out "${HBFSIM_TEST_OUT}/policy-set.cfg"
 )
 
+# --describe-system for the reason given at core_system_config_* below.
 add_test(
   NAME core_cached_mapping_config
   COMMAND hbfsim
@@ -67,9 +68,10 @@ add_test(
       "${CMAKE_SOURCE_DIR}/tests/fixtures/simulation-session-mini.cfg"
     --hbf-mapping-mode cached
     --hbf-ctrl-dram-bytes 16400
+    --describe-system
 )
 set_tests_properties(core_cached_mapping_config PROPERTIES
-  PASS_REGULAR_EXPRESSION "\"hbf_mapping_mode\":\"cached\"")
+  PASS_REGULAR_EXPRESSION "\"hbf-mapping-mode\": ?\"cached\"")
 
 add_test(
   NAME simulation_session_checkpoint_contract

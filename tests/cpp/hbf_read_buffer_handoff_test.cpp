@@ -8,7 +8,7 @@ void check(bool ok,const char* message) { if(!ok) throw std::runtime_error(messa
 int main() {
     try {
         HbfConfig c;
-        c.device.channels_per_stack=1; c.device.planes_per_die=2;
+        c.device.channels_per_stack=1; c.device.dies_per_channel=1; c.device.planes_per_die=2;
         c.device.blocks_per_plane=16; c.device.pages_per_block=16;
         c.host.auto_gc_enabled=false; c.host.gc_reserved_free_blocks_per_plane=0;
         hbfsim::verification::HbfWithHbm d(c);

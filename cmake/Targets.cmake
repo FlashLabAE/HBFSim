@@ -26,6 +26,7 @@ add_library(hbfsim_core
   src/physical/hbm/hbm_device.cpp
   src/physical/hbf/hbf_device.cpp
   src/physical/resource_calendar.cpp
+  src/host/hbf_bandwidth_limits.cpp
   src/host/hbf_gc.cpp
   src/host/hbf_zones.cpp
   src/host/hbf_zone_endurance.cpp

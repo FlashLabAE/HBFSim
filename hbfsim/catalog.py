@@ -204,6 +204,18 @@ def resolve(kind: str, name: str | Path) -> Path:
     )
 
 
+def display_name(kind: str, name: str | Path) -> str:
+    """The shortest name that resolves to the same profile; paths elsewhere stay as given."""
+
+    path = resolve(kind, name)
+    shipped = profiles(kind)
+    for profile in shipped:
+        if profile.path.resolve() == path:
+            unique = sum(other.path.stem == path.stem for other in shipped) == 1
+            return path.stem if unique else profile.name
+    return str(name)
+
+
 def default_policy(system: Path) -> Path | None:
     """The reference-policy profile paired with a shipped system, if any.
 

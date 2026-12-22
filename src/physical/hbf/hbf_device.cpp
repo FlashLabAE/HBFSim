@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <string>
 #include <tuple>
 
 namespace hbfsim::physical::hbf {
@@ -10,11 +11,20 @@ HbfDevice::HbfDevice(HbfDeviceConfig config, bool track_pending_fills)
     const auto grade = speed_grade(config.speed_grade);
     if (!config.stacks || !config.channels_per_stack ||
         config.channels_per_stack > grade.maximum_channels ||
-        !config.dies_per_channel || config.dies_per_channel > 4 ||
-        config.channels_per_stack * config.dies_per_channel > grade.maximum_dies ||
-        !config.planes_per_die || config.planes_per_die > 16 ||
+        !config.dies_per_channel || config.dies_per_channel > kMaximumDiesPerChannel ||
+        !config.planes_per_die || config.planes_per_die > kBanksPerDieAddress ||
         config.page_size_bytes != kPageBytes || !config.pages_per_block || !config.blocks_per_plane)
         throw std::invalid_argument("invalid OCP HBF channel/die/bank/page geometry");
+    const auto die_slices = config.channels_per_stack * config.dies_per_channel;
+    const auto channels_per_die = config.resolved_channels_per_die();
+    if (channels_per_die > config.channels_per_stack || die_slices % channels_per_die != 0)
+        throw std::invalid_argument("HBF channels-per-die must divide channels x dies-per-channel "
+            "and cannot exceed the channel count");
+    if (const auto dies = die_slices / channels_per_die; dies > grade.maximum_dies)
+        throw std::invalid_argument("HBF geometry needs " + std::to_string(dies) +
+            " core dies per stack and speed grade " + std::to_string(grade.number) + " stacks " +
+            std::to_string(grade.maximum_dies) + "; hbf-channels-per-die lets a die serve "
+            "several channels");
     auto capacity = std::uint64_t{config.page_size_bytes};
     for (const auto factor : {config.stacks, config.channels_per_stack, config.dies_per_channel,
              config.planes_per_die, config.blocks_per_plane, config.pages_per_block}) {

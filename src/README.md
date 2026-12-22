@@ -1,7 +1,7 @@
 # Source layout
 
 > Status: Current
-> Last reviewed: 2026-09-29
+> Last reviewed: 2026-12-22
 
 Production C++ is split by runtime role.
 
@@ -16,6 +16,7 @@ Production C++ is split by runtime role.
 | `physical/base_die_link.*` | Per-stack directional D2D timing and accounting |
 | `physical/hbm/` | HBM address mapping, aggregate channel scheduling, shared buffer contention, and statistics |
 | `host/` | Logical HBF controller, Host DRAM mapping/cache/coalescing, GC/WL ordinary copies, zones, and canonical v5 persistent images. Composes physical resource calendars and the OCP device contract. |
+| `host/hbf_bandwidth_limits.*` | Closed-form payload ceilings of one stack, shared by `--describe-system` and the runner's warnings |
 | `physical/hbf/` | OCP v0.7.0 device configuration and grades, channel command/RX/TX calendars, sequential program/auto-erase state, two decoded pages per Bank, and reusable resource calendars. |
 | `physical/external/` | External backing controller, media, and link model |
 | `physical/address_heatmap.*` | Cross-model address/traffic accounting |

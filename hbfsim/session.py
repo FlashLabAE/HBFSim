@@ -53,6 +53,36 @@ def _describe(engine: Path, files: Sequence[Path], *, full: bool = False) -> dic
     return descriptor if full else dict(descriptor["values"])
 
 
+def _configuration_files(system: str | Path, overlays: Sequence[str | Path],
+                         options: Mapping[str, Any] | None, *, out_dir: Path,
+                         profile: Path | None = None) -> list[Path]:
+    """Config files in application order; key overrides are written to ``out_dir``."""
+
+    files = [catalog.resolve("system", system)]
+    if profile is not None:
+        files.append(profile)
+    files += [catalog.resolve("overlay", overlay) for overlay in overlays]
+    if options:
+        overrides = out_dir / "overrides.cfg"
+        overrides.write_text(
+            "".join(f"{str(key).removeprefix('--')}={str(value).lower() if isinstance(value, bool) else value}\n" for key, value in options.items()),
+            encoding="utf-8",
+        )
+        files.append(overrides)
+    return files
+
+
+def describe(system: str | Path, overlays: Sequence[str | Path] = (),
+             options: Mapping[str, Any] | None = None, *, scratch: Path) -> dict[str, Any]:
+    """What the engine resolves a configuration to: geometry, capacity and ceilings.
+
+    ``scratch`` receives the key-override file. Nothing is simulated.
+    """
+
+    files = _configuration_files(system, overlays, options, out_dir=scratch)
+    return _describe(require_executable(ENGINE), files, full=True)
+
+
 def session_config(system: str | Path, overlays: Sequence[str | Path] = (),
                    options: Mapping[str, Any] | None = None, *,
                    out_dir: Path, frontend: str | None = None) -> ResolvedSystemConfig:
@@ -66,19 +96,10 @@ def session_config(system: str | Path, overlays: Sequence[str | Path] = (),
 
     if frontend is not None and frontend not in ("legacy", "sharing-only", "page-mshr", "fine-v1"):
         raise HbfsimError(f"unknown frontend profile: {frontend}")
-    files = [catalog.resolve("system", system)]
     profile = None
     if frontend not in (None, "legacy"):
         profile = catalog.resolve("overlay", f"hbf/frontend/{frontend}")
-        files.append(profile)
-    files += [catalog.resolve("overlay", overlay) for overlay in overlays]
-    if options:
-        overrides = out_dir / "overrides.cfg"
-        overrides.write_text(
-            "".join(f"{str(key).removeprefix('--')}={str(value).lower() if isinstance(value, bool) else value}\n" for key, value in options.items()),
-            encoding="utf-8",
-        )
-        files.append(overrides)
+    files = _configuration_files(system, overlays, options, out_dir=out_dir, profile=profile)
     declared: dict[str, str] = {}
     for path in files:
         declared.update(catalog.parse_config(path))

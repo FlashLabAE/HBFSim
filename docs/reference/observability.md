@@ -1,7 +1,7 @@
 # Observability and runtime guards
 
 > Status: Current
-> Last reviewed: 2026-09-29
+> Last reviewed: 2026-12-22
 
 `ctest` plus the explicit physical, component, and write-amplification gates
 form the repository's internal verification surface. None substitutes for
@@ -255,7 +255,10 @@ device is created. A mapped HBF controller without HBM is rejected.
 `hbfsim --describe-system --system-config FILE [...]` returns one
 `hbfsim.resolved_system` v1 JSON record and exits. It reports resolved HBM/HBF
 geometry (including `hbm_burst_bytes`), controller storage, and the engine's
-unreserved logical HBF capacity.
+unreserved logical HBF capacity. With HBF enabled it adds `hbf_limits`: the
+payload GB/s one stack could move through each resource if every other one were
+free, for reads and programs, with the thermal budget behind the heat limit
+([model](model.md#hbf-external-interface)).
 Image/extent options are rejected in this mode. ServeLoop uses this query,
 including alias resolution, rather than estimating logical capacity from raw bytes.
 

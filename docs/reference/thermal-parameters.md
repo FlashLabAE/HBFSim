@@ -1,7 +1,7 @@
 # HBF thermal parameters: derivation and sources
 
 > Status: Current
-> Last reviewed: 2026-10-23
+> Last reviewed: 2026-12-22
 
 The HBF thermal model ([physical model](model.md#thermal-reliability-and-evidence-limits))
 is one lumped RC node per stack: media operations deposit energy, the node decays
@@ -20,16 +20,16 @@ key.
 | `hbf-thermal-read-energy-pj-per-bit` | 8.0 | Measured on a hybrid-bonded 1 Tb flash die (ISSCC 2025), as quoted by FlashAccel | literature-derived |
 | `hbf-thermal-program-energy-pj-per-bit` | 150.0 | SLC data-sheet die current over the profile's 75 µs program, scaled onto the read anchor | literature-derived |
 | `hbf-thermal-erase-energy-uj-per-block` | 131.0 | SLC data-sheet die current over the profile's 2 ms erase, scaled onto the read anchor | literature-derived |
-| `hbf-thermal-resistance-c-per-w` | 2.0 | Hybrid-bonded HBM stack junction-to-case 1.5–2.0 C/W plus TIM, lid and cold plate | literature-derived |
+| `hbf-thermal-resistance-c-per-w` | 0.9 | The most that keeps an HBM4 stack in the same package below 95 C at its rated bandwidth | exploratory |
 | `hbf-thermal-capacitance-j-per-c` | 0.3 | Silicon, base die and mold of a 16-high stack within the 775 µm height budget | literature-derived |
 | `hbf-thermal-static-power-w` | 2.0 | Base-die PHY, ECC and controller; unpublished | exploratory |
 | `hbf-thermal-ambient-c` | 45 | ASHRAE W45 facility-water supply limit, the coolant-side reference | exploratory |
 | `hbf-thermal-neighbor-heat-c` | 0 (overlays 10/20/25) | Package coupling to the GPU and HBM, the experiment variable | exploratory |
 | `hbf-thermal-throttle-c` / `release-c` / `severe-c` / `shutdown-c` | 85 / 80 / 95 / 105 | Implementation-specific in OCP; in the range of the NVIDIA H100 qualification temperatures and the OCP 105 C junction maximum | exploratory |
 
-The time constant R × C is 0.6 s. The light budget derived from these values,
-(LTT − boundary) / R − static, is 18 W per stack behind a 45 C boundary, 13 W at
-55 C, 8 W at 65 C and 3 W at 75 C.
+The time constant R × C is 0.27 s. The light budget derived from these values,
+(LTT − boundary) / R − static, is 42.4 W per stack behind a 45 C boundary,
+31.3 W at 55 C, 20.2 W at 65 C and 9.1 W at 75 C.
 
 ## Energy per operation
 
@@ -63,18 +63,36 @@ SlugLab assumes 5 W idle. The value stays an assumption with a 2–5 W range.
 
 ## Resistance and heat capacity
 
-**R = 2.0 C/W.** A 2025 review of 2.5D/3D thermal management (MDPI Eng 6(12):373)
-puts hybrid-bonded HBM stacks at about 1.5–2.0 C/W junction-to-case and
-experimentally characterized micro-bump 3D DRAM cubes at about 3 C/W; a review
-of hybrid-bonded HBM thermals (MDPI Electronics 14(13):2682) reports 22.8–47%
-lower stack resistance than micro-bump stacks. SK hynix (IEDM 2023) attributes
-the stack resistance to the die gap-fill and the stacking method. The lumped
-node decays toward the coolant-side boundary, so the stack's junction-to-case
-value gains 0.2–0.5 C/W of TIM, lid and cold plate: 1.7–2.5 C/W, of which 2.0 is
-taken. The previous 2.5 was the upper end of that band. A coupled 3D-ICE package
-model of GPU, HBM and HBF (SlugLab) needs 105.9 W of HBF power to reach the
-105 C limit, an effective stack-to-sink resistance well under 1 C/W, which is the
-optimistic end of the sensitivity range (1.0 / 2.0 / 3.0).
+**R = 0.9 C/W, for HBF and HBM stacks alike.** Nobody has published the thermal
+resistance of a package that holds HBF, so the value comes from the stacks HBF
+sits beside. An HBM4 stack of this model dissipates 55.4 W at its rated
+1,925 GB/s (3 W static plus 3.4 pJ/bit). Behind 45 C coolant it stays below its
+95 C limit only if the path to the coolant is at most 0.9 C/W, and a package
+that cannot do that cannot ship HBM4. HBF has the same footprint, stack height
+and cold plate, so it gets the same path. Two package models that contain HBF
+fall around it:
+
+| Estimate | R |
+|---|---|
+| SlugLab's 3D-ICE package: an 8-high HBF stack at 384 GB/s and 37.3 W peaks at 79.8 C from a 30 C start, neighbor heat included | at most 1.3 C/W |
+| This model's HBM4 stack at its rated bandwidth, below 95 C on 45 C coolant | at most 0.9 C/W |
+| "HBF Sucks?" version 5, also 3D-ICE: 85 C at 283.5 GB/s and 65.5 W per stack; the coolant temperature is not stated | 0.6 C/W on 45 C coolant, 1.0 on 20 C |
+
+Reviews of the stack alone point higher. One of 2.5D/3D thermal management (MDPI
+Eng 6(12):373) puts hybrid-bonded HBM stacks at about 1.5–2.0 C/W
+junction-to-case and experimentally characterized micro-bump 3D DRAM cubes at
+about 3 C/W; one of hybrid-bonded HBM thermals (MDPI Electronics 14(13):2682)
+reports 22.8–47% lower stack resistance than micro-bump stacks; TIM, lid and cold
+plate add 0.2–0.5 C/W. The profiles took 2.0 C/W from them until December 2026.
+Behind that, their HBM4 stacks passed 95 C above about 810 GB/s and still ran at
+1,925 GB/s, because HBM temperature is telemetry and only HBF is slowed by heat,
+so every comparison of the two leaned against HBF. The overlay
+`former-default-stack` restores it.
+
+The resistance decides what a hot stack sustains, and it is the least certain
+number on this page: treat 0.6–2.0 C/W as the range to sweep.
+`python3 -m hbfsim limits` prints the budget, the sustained rate and the
+resistance a target rate needs for any configuration.
 
 **C = 0.3 J/C.** Sandisk's fact sheet gives first-generation HBF the HBM4
 footprint and stack height with 16-die stacking, and OCP grade 2 allows 16 dies.
@@ -84,10 +102,9 @@ are taken out; the HBM footprint is about 10.5 × 12.0 mm, so a core die is abou
 1.1 cm². Sixteen such layers are 0.074 cm³ of silicon, 0.12 J/C at
 1.63 J/(cm³·K); a 100 µm base die adds 0.018 J/C; the mold, underfill and the
 stack's share of lid and TIM bring the node to 0.2–0.4 J/C, of which 0.3 is
-taken. The previous 3.0 J/C corresponded to about a cubic centimetre of copper
-per stack. With R = 2.0 C/W the time constant is 0.6 s: a stack that starts
-serving reaches its thermal steady state within a few seconds, so windows of
-seconds no longer depend on the start state as the 7.5 s constant made them.
+taken. With R = 0.9 C/W the time constant is 0.27 s: a stack that starts serving
+reaches its thermal steady state in about a second, so windows of seconds do not
+depend on the start state.
 
 ## Boundary temperature
 
@@ -110,28 +127,32 @@ neighbors, and that coupling is the experiment variable, `hbf-thermal-neighbor-h
 A boundary of 45 C is therefore a thermally isolated stack on warm water; 55–65 C
 is a stack next to a liquid-cooled GPU under load; 75 C approaches an air-cooled
 package. The controller rejects an idle steady state (boundary + static × R) at
-or above RTT, which caps the boundary below 76 C with the shipped values.
+or above RTT, which caps the boundary below 78.2 C with the shipped values.
 
 ## What the numbers imply
 
-Per stack, 256 planes reading 4 KiB pages every 4 µs peak at 262 GB/s, which at
-8 pJ/bit is 16.8 W of media power; programs peak at 14 GB/s per stack and, at
-150 pJ/bit, the same 16.8 W. Against the derived light budget:
+Per stack, 1,024 Banks reading 4 KiB pages every 4 µs peak at 1,049 GB/s, which
+at 8 pJ/bit is 67 W of media power; programs peak at 51 GB/s per stack and, with
+the erases they need, the same 67 W. Against the derived light budget:
 
 | Boundary | Light budget per stack | Sustainable reads per stack | Equilibrium at peak reads |
 |---|---|---|---|
-| 45 C | 18 W | 281 GB/s (above the array peak) | 82.6 C, below LTT |
-| 55 C | 13 W | 203 GB/s | 92.6 C |
-| 65 C | 8 W | 125 GB/s | 102.6 C |
-| 75 C | 3 W | 47 GB/s | 112.6 C |
+| 45 C | 42.4 W | 663 GB/s | 107 C |
+| 55 C | 31.3 W | 490 GB/s | 117 C |
+| 65 C | 20.2 W | 316 GB/s | 127 C |
+| 75 C | 9.1 W | 142 GB/s | 137 C |
 
-So an isolated stack on 45 C water never throttles on reads alone, whatever the
-load; behind a boundary of 55 C and above, sustained reads near the array peak
-are paced, and the pacing deepens quickly with the boundary. Decode-dominated
-LLM serving reads HBF at 100–240 GB/s per stack in the shipped studies, which
-lands exactly in that transition. The thresholds themselves are implementation
-choices that a product would set against its own boundary; the sensitivity to
-move is the boundary, not the thresholds.
+So even an isolated stack on 45 C water cannot read at its array rate for long:
+from idle it reaches LTT after about 0.27 s and is paced to 63% of that rate from
+then on. Sustaining the array rate would take 0.58 C/W, and sustaining the full
+grade-2 interface 0.40 C/W. Heat, not the NAND array, is what bounds a workload
+that streams from HBF continuously, and the pacing deepens quickly with the
+boundary. The thresholds themselves are implementation choices that a product
+would set against its own boundary; the sensitivities to move are the resistance
+and the boundary, not the thresholds.
+
+The former default stack made at most 16.8 W and, behind 2.0 C/W, never reached
+LTT on 45 C water; results from before December 2026 rest on it.
 
 ## HBM stacks and the package coupling
 
@@ -146,7 +167,7 @@ derived like the HBF one and the coupling is an explicit, swept assumption.
 | Key | Value | Basis |
 |---|---|---|
 | read and write energy | 3.4 pJ per payload bit each | SK hynix (IEDM 2023): HBM2E about 4.3 pJ/bit, HBM3E 20% lower; NVIDIA's HPCA 2017 split of an HBM access (1.48 pJ/b toggle-independent column energy, 2.85 pJ/b data path at 50% toggle of which 0.54 pJ/b I/O, 5.7 pJ/b at 100% toggle) shows reads and writes share the data path and about nine tenths of the energy stays inside the stack |
-| resistance, capacitance | 2.0 C/W, 0.25 J/C | the HBF derivation applied to a 12-high DRAM stack (hybrid-bonded junction-to-case 1.5-2.0 C/W plus TIM and cold plate; silicon, base die and mold within the 775 µm budget) |
+| resistance, capacitance | 0.9 C/W, 0.25 J/C | the [resistance derived above](#resistance-and-heat-capacity) for both stack types; the HBF heat-capacity derivation applied to a 12-high DRAM stack |
 | static power | 3 W | Base-die PHY, logic and refresh, unpublished; SlugLab assumes 5 W idle; 2-5 W range |
 | refresh-doubling and limit temperatures | 85 C, 95 C | the DRAM convention of doubled refresh above 85 C (JESD238 section 6.6 carries the trip points); 95 C is the HBM qualification temperature of the H100 package |
 
@@ -162,7 +183,7 @@ environment its neighbors impose, 1/R_eff = 1/R + Σg and
 T_eff = R_eff (T_amb/R + Σ g T_j), and relaxes toward it with the per-device
 closed forms until the next update; holding the neighbors fixed within the
 interval is the one discretization, and 1 ms is small against the coupled
-time constants (R_eff C: 0.20 s for an HBF stack and 0.17 s for an HBM stack
+time constants (R_eff C: 0.14 s for an HBF stack and 0.12 s for an HBM stack
 in the 4H4F profile, 0.9 s for the GPU). The light budget follows the current
 environment, floored by `hbf-thermal-minimum-light-budget-w`.
 
@@ -172,14 +193,15 @@ operation. That is the state a powered package rests in, and the one the word
 "idle" means for a coupled run; booting the stacks at their isolated idle
 while the GPU sits at its loaded steady state would open every run with a
 warm-up transient of about a second. In the 4H4F profile with the overlay
-defaults the idle network rests at 60.2 C (HBF), 60.8 C (HBM) and 77.9 C
-(GPU) behind 45 C water, against isolated idles of 49, 51 and 80 C; the HBF
-boundary is 58.8 C and the light budget 37.3 W. A ceiling start
+defaults the idle network rests at 53.4 C (HBF), 53.8 C (HBM) and 77.2 C
+(GPU) behind 45 C water, against isolated idles of 46.8, 47.7 and 80 C; the HBF
+boundary is 52.4 C and the light budget 66.7 W, which shrinks as the neighbors
+warm up. A ceiling start
 (`thermal-steady-state-start`) still pins the HBF stacks at LTT, and the HBM
 stacks and the GPU boot at the steady state around them. The HBM node has no
 serving-state start of its own, so a window that begins serving at once sees
 the HBM stacks warm from that idle toward their serving equilibrium over about
-R_eff C ≈ 0.2 s; windows of seconds carry that transient in their first
+R_eff C ≈ 0.1 s; windows of seconds carry that transient in their first
 fraction. A package whose idle rests at or above LTT boots its HBF stacks in
 Light mode with the floor budget; one that rests at or above STT is refused,
 because the stack would assert CATTRIP before serving a command.
@@ -214,9 +236,8 @@ at its steady state); HBF-GPU and HBM-GPU 0.3 W/C, HBF-HBM, HBF-HBF and HBM-HBM
 0.1 W/C per pair. These are first-order lid-spreading estimates (a 1.5 mm copper
 lid under direct liquid cooling spreads heat over about 5 mm) and the quantity
 to sweep: 0.05-1 W/C. In the 4H4F profile they put an idle HBF stack at a
-boundary of 58.8 C with the GPU at its steady state, inside the 55-65 C band
-where the decode sweeps start pacing; 55 C and 65 C water move it to 68.8 C
-and 78.8 C (light budgets 22.3 W and 7.3 W).
+boundary of 52.4 C with the GPU at its steady state; 55 C and 65 C water move
+it to 62.4 C and 72.4 C (light budgets 45.6 W and 24.5 W).
 
 **Peer against Tiered.** No placement-specific rule is needed. A Tiered
 placement writes every byte it misses in HBM into the HBM cache and reads it
@@ -224,20 +245,12 @@ back, so its HBM stacks dissipate the hit traffic plus the fills plus the
 re-reads and their heat rises with HBF misses, which the network passes on to
 the HBF boundary; a Peer placement reads HBF directly, its HBM heat is the hit
 traffic alone, and more HBF traffic means less HBM heat. In the 45 C decode
-cells of the 128K Llama-3.1-8B study, Tiered LRU moved 3.01 bytes through
-HBM plus HBF per logical byte against 1.00 for Peer and Tiered bypass, and its
-HBM stacks carried 433 GB/s and 11.8 W against 353 GB/s and 9.6 W for Peer KV
-first on 4H4F. The cascaded topology adds a second difference that applies to
-both placements: every HBF payload byte also heats the HBM base die it hangs
-behind.
-
-**A calibration caveat on R.** Two independent 3D-ICE package models of an HBF
-stack imply an effective stack-to-sink resistance well under 1 C/W (SlugLab:
-105.9 W to reach 105 C; "HBF Sucks?": 53.7 W at the 80 C limit), against the
-2.0 C/W taken here from junction-to-case reviews plus TIM. With 0.7 C/W every
-derived budget triples and read-only decode would not pace below a boundary
-of about 70 C. The value stays in the sensitivity range until a package
-measurement settles it.
+cells of the 128K Llama-3.1-8B study, run on the former default stack, Tiered
+LRU moved 3.01 bytes through HBM plus HBF per logical byte against 1.00 for Peer
+and Tiered bypass, and its HBM stacks carried 433 GB/s and 11.8 W against
+353 GB/s and 9.6 W for Peer KV first on 4H4F. The cascaded topology adds a second
+difference that applies to both placements: every HBF payload byte also heats the
+HBM base die it hangs behind.
 
 ## Sources
 

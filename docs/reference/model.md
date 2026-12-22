@@ -1,7 +1,7 @@
 # Physical and host model
 
 > Status: Current
-> Last reviewed: 2026-11-10
+> Last reviewed: 2026-12-22
 
 HBFSim is a causal memory-transaction simulator. Its current reference contract
 is OCP HBF v0.7.0 (3 August 2026, 130 pages) and the public organization of
@@ -44,6 +44,28 @@ divided by *per-channel* bandwidth is the conservation equation.
 Pages 32 and 35 instead state 94 and 188 GB/s per module. This conflicts with
 page 16 and remains an explicit uncertainty; no erratum has been obtained.
 Internal NAND/ECC/TSV bandwidth does not automatically increase with Grade.
+
+**Dies and Banks.** The specification works two organizations, which disagree.
+Its density table (page 16) has 16 dies and 16 Banks per channel. Its address
+map (pages 22-23) gives a channel a 4-bit Bank field and a 2-bit die field, so
+four dies of 16 Banks, and `BUCCAP.NCDU` (pages 69-70) allows up to 16 dies. The
+default stack follows the address map: the density table's 256 Banks would have
+to sense a page in 0.68 us to fill the grade-2 interface, 1,024 Banks in 2.7 us.
+
+Sixteen channels with four dies each fit a 16-high stack only if each die serves
+four channels and gives each its own slice of 16 Banks. That is this project's
+reading: the text does not say which channels a die serves.
+`hbf-dies-per-channel` counts the slices behind a channel,
+`hbf-channels-per-die` how many slices make up one die (0, the default, derives
+the fewest that fit), and channels × dies per channel / channels per die must
+stay within the Grade's core dies. Every slice keeps its own Banks, sequencer
+and ECC port, so the second key only decides how many of them a stack can hold.
+
+**Ceilings.** `hbfsim --describe-system` reports `hbf_limits`: for each
+resource, the payload rate it could carry if every other one were free. The
+array rate, for example, is Banks × page size / tR. The smallest value bounds
+every steady stream, and heat bounds it further once the stack reaches its
+throttle temperature. `python3 -m hbfsim limits` prints them.
 
 ## Read and program transactions
 
@@ -288,8 +310,9 @@ reads HBF directly and its HBM heat is the hits alone. The package model runs
 in simulation sessions; the reference scenarios refuse it.
 
 The energy costs, R and C are derived from published measurements, data-sheet
-currents and stack geometry rather than from an HBF product, and the boundary
-and the initial temperature are experiment assumptions;
+currents, stack geometry and what an HBM4 stack in the same package needs rather
+than from an HBF product, and the boundary and the initial temperature are
+experiment assumptions;
 [HBF thermal parameters](thermal-parameters.md) records each derivation, its
 range and what the values imply. 85/80 C are study choices; the 95 C STT is a
 study choice between LTT and the section 9.1 junction maximum of 105 C, which
@@ -306,7 +329,9 @@ The standard specifies a 0–105 C junction operating range and 24-hour powered
 retention at 85 C. Product-specific MAXPEC and read-disturb limits cannot be
 inferred from those statements. Retention failures, host refresh, disturb
 counters, spare/bad-block management, MMIO/IEEE1500 and link faults are outside
-this transaction model. Persistence tests prove simulator state continuity,
+this transaction model. `python3 -m hbfsim workload` estimates the wear of
+refresh and read-disturb rewrites by arithmetic, from limits the user states,
+and adds none of it to the simulated time. Persistence tests prove simulator state continuity,
 not indefinite physical flash retention.
 
 ## Composition and measurements
